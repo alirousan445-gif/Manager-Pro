@@ -1,0 +1,6 @@
+{
+  "name": "Business Manager Pro",
+  "description": "Manage staff, suppliers, attendance, payments with Bengali voice announcements, GST/TDS/retention invoices, and stock dispatches with cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

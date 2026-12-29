@@ -1,0 +1,1617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Business Manager Pro</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #4f46e5;
+      --primary-dark: #3730a3;
+      --teal: #0d9488;
+      --amber: #d97706;
+      --rose: #e11d48;
+      --emerald: #059669;
+      --violet: #7c3aed;
+      --border: #e2e8f0;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", Arial, sans-serif;
+      background: linear-gradient(135deg, #eef2ff 0%, #f0fdfa 50%, #fff7ed 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app-shell { display: flex; min-height: 100vh; width: 100%; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 268px;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, #1e1b4b 0%, #312e81 48%, #0f766e 100%);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 14px;
+      box-shadow: 6px 0 24px rgba(30, 27, 75, 0.22);
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 60;
+      transition: transform 0.22s ease;
+    }
+    .sidebar-brand {
+      background: rgba(255, 255, 255, 0.11);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-dual-frame { position: relative; width: 50px; height: 50px; flex-shrink: 0; }
+    .sidebar-brand img, .brand-placeholder { width: 48px; height: 48px; border-radius: 13px; flex-shrink: 0; }
+    .sidebar-brand img { object-fit: cover; background: #fff; padding: 2px; border: 2px solid rgba(255,255,255,0.65); }
+    .brand-placeholder {
+      background: linear-gradient(135deg, #38bdf8, #f472b6);
+      border: 2px solid rgba(255,255,255,0.45);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 19px; color: #fff;
+    }
+    .brand-owner-badge {
+      position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px;
+      border-radius: 999px; border: 2px solid #1e1b4b;
+      background: linear-gradient(135deg, #10b981, #06b6d4);
+      overflow: hidden; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.35);
+    }
+    .brand-owner-badge img { width: 100%; height: 100%; object-fit: cover; border: none; padding: 0; border-radius: 999px; }
+    .sidebar-brand h1 { margin: 0; font-size: 15px; line-height: 1.2; }
+    .sidebar-brand small { color: rgba(255,255,255,0.82); display: block; font-size: 11px; margin-top: 2px; word-break: break-word; }
+
+    .sidebar-nav { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .sidebar-nav button {
+      width: 100%; border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.08); color: #fff;
+      padding: 7px 9px; border-radius: 13px; cursor: pointer;
+      font-weight: 600; font-size: 13.5px; display: flex; align-items: center; gap: 9px;
+      text-align: left; transition: all 0.16s ease;
+    }
+    .sidebar-nav button:hover { background: rgba(255,255,255,0.19); transform: translateX(2px); }
+    .sidebar-nav button.active { background: #fff; color: #312e81; border-color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,0.18); }
+    .nav-combo { position: relative; width: 34px; height: 34px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+    .nav-photo-ring {
+      width: 34px; height: 34px; border-radius: 10px; overflow: hidden;
+      border: 1.5px solid rgba(255,255,255,0.45); background: rgba(15, 23, 42, 0.35);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .sidebar-nav button.active .nav-photo-ring { border-color: #4f46e5; box-shadow: 0 0 0 2px rgba(79,70,229,0.16); }
+    .nav-photo-ring img, .nav-photo-ring svg { width: 100%; height: 100%; object-fit: cover; }
+    .nav-logo-chip {
+      position: absolute; right: -4px; bottom: -4px; width: 17px; height: 17px;
+      border-radius: 6px; background: linear-gradient(135deg, #4f46e5, #0d9488);
+      color: #fff; border: 1.5px solid #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+    }
+    .nav-logo-chip svg { width: 10px; height: 10px; }
+    .nav-ico { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .nav-ico svg { width: 100%; height: 100%; }
+
+    .sidebar-custom-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px; }
+    .sidebar-custom-item { border: 1px solid var(--border); background: #f8fafc; border-radius: 12px; padding: 10px; display: flex; align-items: center; gap: 10px; }
+    .sidebar-custom-item .preview-thumb { width: 42px; height: 42px; border-radius: 10px; overflow: hidden; border: 1px solid #cbd5e1; flex-shrink: 0; background: #fff; }
+    .sidebar-custom-item .preview-thumb img, .sidebar-custom-item .preview-thumb svg { width: 100%; height: 100%; object-fit: cover; }
+
+    .sidebar-footer { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.18); display: flex; flex-direction: column; gap: 8px; }
+    .pc-toggle-btn {
+      width: 100%; border: 1px solid rgba(255,255,255,0.28); background: rgba(15, 23, 42, 0.3);
+      color: #fff; padding: 9px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .pc-toggle-left { display: inline-flex; align-items: center; gap: 8px; }
+    .pc-pill { padding: 2px 7px; border-radius: 999px; font-size: 10.5px; background: rgba(255,255,255,0.18); }
+    body.pc-mode .pc-pill { background: #10b981; color: #fff; }
+
+    .content-area { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      display: none; background: linear-gradient(90deg, #1e1b4b, #0f766e); color: #fff;
+      padding: 12px 16px; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .sidebar-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.48); z-index: 55; }
+    body.pc-mode main { max-width: 100%; padding: 16px 22px 48px; }
+    body.pc-mode table th, body.pc-mode table td { padding: 6px 8px; font-size: 12.5px; }
+
+    @media (max-width: 900px) {
+      .sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-backdrop.open { display: block; }
+      .topbar { display: flex; }
+      .sup-layout { grid-template-columns: 1fr !important; }
+    }
+
+    main { max-width: 1260px; width: 100%; margin: 0 auto; padding: 18px 18px 48px; }
+    .tab { display: none; animation: fadeIn 0.2s ease; }
+    .tab.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 13px; margin-bottom: 16px; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .kpi { border-radius: var(--radius); padding: 15px 16px; color: #fff; display: flex; align-items: center; justify-content: space-between; box-shadow: var(--shadow); }
+    .kpi-blue { background: linear-gradient(135deg, #4f46e5, #06b6d4); }
+    .kpi-indigo { background: linear-gradient(135deg, #312e81, #6366f1); }
+    .kpi-purple { background: linear-gradient(135deg, #7c3aed, #ec4899); }
+    .kpi-rose { background: linear-gradient(135deg, #e11d48, #f97316); }
+    .kpi-teal { background: linear-gradient(135deg, #059669, #14b8a6); }
+    .kpi-amber { background: linear-gradient(135deg, #d97706, #eab308); }
+    .kpi-slate { background: linear-gradient(135deg, #334155, #64748b); }
+    .kpi-icon { width: 40px; height: 40px; border-radius: 11px; background: rgba(255,255,255,0.22); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .kpi-icon svg { width: 21px; height: 21px; }
+    .kpi-label { font-size: 11.5px; opacity: 0.92; font-weight: 600; }
+    .kpi-val { font-size: 20px; font-weight: 800; margin-top: 3px; }
+    .kpi-sub { font-size: 11px; opacity: 0.88; margin-top: 2px; }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; box-shadow: var(--shadow); }
+    .card h2, .card h3 { margin: 0 0 12px; font-size: 15.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .title-left { display: inline-flex; align-items: center; gap: 8px; }
+    .title-badge { width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
+    .title-badge svg { width: 16px; height: 16px; }
+    .bg-indigo { background: linear-gradient(135deg, #4f46e5, #6366f1); }
+    .bg-purple { background: linear-gradient(135deg, #7c3aed, #a855f7); }
+    .bg-teal { background: linear-gradient(135deg, #0d9488, #14b8a6); }
+    .bg-amber { background: linear-gradient(135deg, #d97706, #f59e0b); }
+    .bg-rose { background: linear-gradient(135deg, #e11d48, #fb7185); }
+    .bg-emerald { background: linear-gradient(135deg, #059669, #10b981); }
+
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 13.5px; background: #f8fafc; color: var(--text); }
+    input:focus, select:focus { outline: none; border-color: var(--primary); background: #fff; box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
+
+    .search-wrap { position: relative; min-width: 220px; flex: 1; max-width: 340px; }
+    .search-wrap input { padding-left: 34px; border-radius: 999px; background: #f1f5f9; }
+    .search-wrap .s-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: #64748b; pointer-events: none; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn { border: none; border-radius: 9px; padding: 8px 13px; font-weight: 600; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; transition: all 0.14s ease; }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: linear-gradient(90deg, #4f46e5, #6366f1); color: #fff; }
+    .btn-teal { background: linear-gradient(90deg, #0d9488, #14b8a6); color: #fff; }
+    .btn-danger { background: var(--rose); color: #fff; }
+    .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: var(--text); }
+    .btn-edit { background: #e0e7ff; color: #3730a3; }
+    .btn-print { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+    .btn-sm { padding: 5px 8px; font-size: 12px; border-radius: 7px; }
+
+    .emp-cell { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+    .emp-avatar { width: 28px; height: 28px; border-radius: 50%; background: linear-gradient(135deg, #4f46e5, #0ea5e9); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .emp-avatar.sup { background: linear-gradient(135deg, #7c3aed, #ec4899); }
+    .emp-avatar svg { width: 15px; height: 15px; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 8px 9px; text-align: left; vertical-align: middle; }
+    th { background: #f8fafc; font-weight: 700; color: #334155; white-space: nowrap; }
+    tr:hover td { background: #f8fafc; }
+    .right { text-align: right; }
+
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+    .badge-P { background: #d1fae5; color: #065f46; }
+    .badge-A { background: #ffe4e6; color: #9f1239; }
+    .badge-L { background: #fef3c7; color: #92400e; }
+    .badge-own { background: #e0e7ff; color: #3730a3; }
+    .badge-sup { background: #f3e8ff; color: #6b21a8; }
+    .badge-filed { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .badge-pending { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    .badge-pay { background: #ffe4e6; color: #9f1239; }
+    .badge-rec { background: #dcfce7; color: #166534; }
+
+    .due-pos { color: var(--rose); font-weight: 700; }
+    .due-neg { color: var(--emerald); font-weight: 700; }
+    .due-zero { color: var(--muted); font-weight: 600; }
+    .muted { color: var(--muted); font-size: 12px; }
+
+    .sup-box { border: 1px solid #ddd6fe; border-left: 5px solid #7c3aed; border-radius: 14px; padding: 14px; margin-bottom: 14px; background: #faf5ff; }
+    .sup-layout { display: grid; grid-template-columns: 270px 1fr; gap: 14px; align-items: start; }
+    .sup-meta-card { background: #fff; border: 1px solid #ddd6fe; border-radius: 12px; padding: 12px; }
+
+    .summary-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .strip-box { border: 1px solid var(--border); background: #f8fafc; border-radius: 11px; padding: 10px 12px; }
+    .strip-box .lbl { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .strip-box .val { font-size: 17px; font-weight: 800; margin-top: 2px; }
+
+    .edit-banner { background: #eef2ff; border: 1px dashed #6366f1; color: #3730a3; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin-bottom: 10px; display: none; align-items: center; justify-content: space-between; }
+    .edit-banner.show { display: flex; }
+
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+    .cal-head { font-size: 12px; font-weight: 700; color: #4338ca; text-align: center; padding: 6px 0; background: #e0e7ff; border-radius: 7px; }
+    .cal-cell { border: 1px solid var(--border); border-radius: 8px; padding: 6px; min-height: 60px; background: #fff; font-size: 12px; }
+    .cal-cell.empty { background: #f8fafc; }
+    .cal-cell button { margin-top: 5px; width: 100%; font-size: 11px; padding: 4px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; cursor: pointer; font-weight: 700; }
+    .cal-cell button.st-P { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+    .cal-cell button.st-A { background: #ffe4e6; color: #9f1239; border-color: #fda4af; }
+    .cal-cell button.st-L { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+
+    /* Sheet-Style Monthly Attendance Matrix (PDF/A4 inspired) */
+    .att-sheet-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin: 10px 0 12px; padding: 10px 12px;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
+    }
+    .att-sheet-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .att-sheet-table th, .att-sheet-table td {
+      border: 1px solid #94a3b8; padding: 3px 2px; text-align: center; white-space: nowrap;
+    }
+    .att-sheet-table th.col-name, .att-sheet-table td.col-name {
+      text-align: left; padding: 4px 7px; min-width: 155px; position: sticky; left: 0; background: #fff; z-index: 2;
+    }
+    .att-sheet-table thead th.col-name { background: #e2e8f0; z-index: 3; }
+    .att-sheet-table th.dow-sub { font-size: 9px; color: #475569; background: #f1f5f9; }
+    .att-sheet-table th.sun-col, .att-sheet-table td.sun-col { background: #fffbeb; color: #92400e; }
+    .att-day-btn {
+      width: 22px; height: 22px; border: 1px solid #cbd5e1; border-radius: 4px;
+      background: #fff; font-size: 10px; font-weight: 800; cursor: pointer; padding: 0;
+    }
+    .att-day-btn.st-P { background: #dcfce7; color: #065f46; border-color: #34d399; }
+    .att-day-btn.st-A { background: #ffe4e6; color: #9f1239; border-color: #fb7185; }
+    .att-day-btn.st-L { background: #fef3c7; color: #92400e; border-color: #fbbf24; }
+    .att-day-btn.st-HD { background: #cffafe; color: #155e75; border-color: #22d3ee; }
+    .att-day-btn.st-H { background: #e0e7ff; color: #3730a3; border-color: #818cf8; }
+    .att-day-btn.st-C { background: #f1f5f9; color: #334155; border-color: #94a3b8; }
+
+    /* Yearly 12-Month Calendar Grid & A4 Print Support */
+    .yearly-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+      background: #f8fafc; border: 1px solid var(--border);
+    }
+    .yearly-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+    .yr-month-card { border: 1px solid var(--border); border-radius: 12px; padding: 10px; background: #fff; }
+    .yr-month-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 800; color: #1e1b4b; margin-bottom: 6px; }
+    .yr-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+    .yr-dow { font-size: 10px; font-weight: 700; text-align: center; color: #64748b; padding: 2px 0; }
+    .yr-day-btn {
+      border: 1px solid #e2e8f0; background: #fff; border-radius: 6px;
+      padding: 4px 2px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; line-height: 1.15;
+    }
+    .yr-day-btn span.yr-st { font-size: 8.5px; opacity: 0.9; }
+    .yr-day-btn.st-P { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+    .yr-day-btn.st-A { background: #ffe4e6; color: #9f1239; border-color: #fda4af; }
+    .yr-day-btn.st-L { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+
+    .inv-preview { border: 2px solid #c7d2fe; border-radius: 14px; padding: 18px; background: #fff; }
+    .inv-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #4f46e5; padding-bottom: 10px; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+    .inv-preview img { width: 46px; height: 46px; border-radius: 10px; border: 1px solid var(--border); object-fit: contain; }
+
+    .qr-box { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 14px; padding: 16px; gap: 10px; }
+    .qr-box canvas { background: #fff; padding: 8px; border-radius: 10px; border: 1px solid #e2e8f0; }
+    #qrVideo { width: 100%; max-width: 320px; border-radius: 12px; border: 2px solid #4f46e5; background: #0f172a; display: none; }
+
+    #toastBox { position: fixed; bottom: 18px; right: 18px; z-index: 250; display: flex; flex-direction: column; gap: 8px; }
+    .toast { background: #0f172a; color: #fff; padding: 10px 15px; border-radius: 11px; font-size: 13px; font-weight: 600; box-shadow: 0 10px 26px rgba(0,0,0,0.22); }
+
+    #payOverlay { position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(5px); display: none; align-items: center; justify-content: center; z-index: 999; padding: 16px; overflow: hidden; }
+    #payOverlay.show { display: flex; }
+    .pay-modal { background: linear-gradient(180deg, #fff 0%, #f0fdf4 100%); border: 2px solid #86efac; border-radius: 22px; padding: 28px 24px; max-width: 420px; width: 100%; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.35); position: relative; z-index: 2; }
+    .pay-check { width: 72px; height: 72px; border-radius: 50%; background: linear-gradient(135deg, #10b981, #059669); color: #fff; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; }
+    .pay-check svg { width: 38px; height: 38px; }
+    .pay-amount-big { font-size: 34px; font-weight: 900; color: #065f46; margin: 6px 0; }
+    .pay-voice-banner { background: #dcfce7; border: 1px solid #86efac; color: #166534; border-radius: 13px; padding: 10px 12px; margin: 12px 0; font-weight: 700; font-size: 15px; }
+    .pay-voice-banner small { display: block; color: #15803d; font-size: 12.5px; margin-top: 2px; font-weight: 600; }
+    .fly-money { position: fixed; font-size: 26px; pointer-events: none; z-index: 1; animation: flyUp 2.5s ease-out forwards; }
+    @keyframes flyUp { 0% { transform: translateY(105vh) rotate(0deg) scale(0.8); opacity: 1; } 100% { transform: translateY(-15vh) rotate(360deg) scale(1.2); opacity: 0; } }
+
+    #printSheet { display: none; }
+    @media print {
+      .sidebar, .topbar, .sidebar-backdrop, main, .no-print, #payOverlay, #toastBox { display: none !important; }
+      body { background: #fff !important; color: #000 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      #printSheet { display: block !important; padding: 6px; font-size: 11px; color: #000; }
+      .p-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1e293b; padding-bottom: 8px; margin-bottom: 10px; }
+      .p-brand { display: flex; align-items: center; gap: 12px; }
+      .p-brand img { width: 46px; height: 46px; object-fit: contain; }
+      .p-brand h1 { margin: 0; font-size: 18px; }
+      .p-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+      .p-box { border: 1.5px solid #334155; border-radius: 7px; padding: 6px 8px; text-align: center; }
+      .p-box .lbl { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #475569; }
+      .p-box .val { font-size: 14px; font-weight: 800; margin-top: 2px; }
+      #printSheet table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
+      #printSheet th, #printSheet td { border: 1px solid #94a3b8; padding: 5px 7px; }
+      #printSheet th { background: #e2e8f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+      /* A4 Yearly Attendance Print Grids */
+      #printSheet .yearly-grid { display: grid !important; gap: 6px !important; margin-top: 6px !important; }
+      #printSheet.a4-1page .yearly-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 4px !important; }
+      #printSheet.a4-1page .yr-month-card { padding: 4px !important; break-inside: avoid; }
+      #printSheet.a4-1page .yr-day-btn { padding: 2px 1px !important; font-size: 8.5px !important; border-radius: 3px !important; }
+      #printSheet.a4-2page .yearly-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+      #printSheet.a4-2page .yr-month-card { break-inside: avoid; }
+      #printSheet.a4-2page .yr-month-card:nth-child(6) { break-after: page; page-break-after: always; }
+      #printSheet.a4-landscape .yearly-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 5px !important; }
+      #printSheet.a4-landscape .yr-month-card { padding: 5px !important; break-inside: avoid; }
+    }
+  </style>
+  <style id="dynamicA4PageStyle">@page { size: A4 portrait; margin: 8mm; }</style>
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="appSidebar">
+      <div class="sidebar-brand">
+        <div id="headerLogoWrap"></div>
+        <div style="min-width:0;">
+          <h1 id="headerCompanyName">My Company</h1>
+          <small id="headerCompanyMeta">Add company details in Settings</small>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main Navigation">
+        <button type="button" class="active" data-tab="dashboard"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="dashboard"></span><span class="nav-logo-chip" data-ico="dashboard"></span></span><span>Dashboard</span></button>
+        <button type="button" data-tab="staff"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="staff"></span><span class="nav-logo-chip" data-ico="staff"></span></span><span>Staff</span></button>
+        <button type="button" data-tab="suppliers"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="supplier"></span><span class="nav-logo-chip" data-ico="supplier"></span></span><span>Suppliers</span></button>
+        <button type="button" data-tab="payments"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="money"></span><span class="nav-logo-chip" data-ico="money"></span></span><span>Payments &amp; Due</span></button>
+        <button type="button" data-tab="invoice"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="invoice"></span><span class="nav-logo-chip" data-ico="invoice"></span></span><span>Invoice &amp; GST</span></button>
+        <button type="button" data-tab="stock"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="stock"></span><span class="nav-logo-chip" data-ico="stock"></span></span><span>Stock Report</span></button>
+        <button type="button" data-tab="attendance"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="calendar"></span><span class="nav-logo-chip" data-ico="calendar"></span></span><span>Attendance</span></button>
+        <button type="button" data-tab="settings"><span class="nav-combo"><span class="nav-photo-ring" data-nav-photo="settings"></span><span class="nav-logo-chip" data-ico="settings"></span></span><span>Settings &amp; QR</span></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button type="button" class="pc-toggle-btn" id="pcModeBtn">
+          <span class="pc-toggle-left"><span class="nav-ico" data-ico="laptop"></span><span>PC / Laptop Mode</span></span>
+          <span class="pc-pill" id="pcModeLabel">OFF</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="content-area">
+      <div class="topbar no-print">
+        <button type="button" class="btn btn-sm" id="mobileMenuBtn" style="background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.3);">
+          <span class="nav-ico" style="width:16px;height:16px;" data-ico="menu"></span> Menu
+        </button>
+        <strong id="mobileCompanyTitle">Business Manager Pro</strong>
+        <button type="button" class="btn btn-sm" id="mobilePcBtn" style="background:rgba(255,255,255,0.16);color:#fff;border:1px solid rgba(255,255,255,0.3);">
+          <span class="nav-ico" style="width:15px;height:15px;" data-ico="laptop"></span> PC
+        </button>
+      </div>
+
+      <main>
+        <!-- DASHBOARD -->
+        <section id="tab-dashboard" class="tab active">
+          <div class="card no-print" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;">
+            <div>
+              <strong style="font-size:16px;">Dashboard Overview</strong>
+              <div class="muted">Live KPIs, Staff/Supplier Payable &amp; Receivable, and Project-Wise GST / TDS / Retention</div>
+            </div>
+            <div class="btn-row">
+              <div class="search-wrap" style="min-width:190px;">
+                <span class="s-ico" data-ico="search"></span>
+                <input id="dashSearchInput" type="search" placeholder="Quick search dashboard..." />
+              </div>
+              <button type="button" class="btn btn-print" id="printDashboardBtn">Print Dashboard</button>
+              <button type="button" class="btn btn-outline btn-sm" id="printOverallStatementBtn">Payment Report</button>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div class="kpi kpi-blue"><div><div class="kpi-label">Total Staff</div><div class="kpi-val" id="statStaff">0</div><div class="kpi-sub" id="statStaffBreak">Own: 0 | Sup: 0</div></div><div class="kpi-icon" data-ico="staff"></div></div>
+            <div class="kpi kpi-indigo"><div><div class="kpi-label">Total Suppliers</div><div class="kpi-val" id="statSuppliers">0</div></div><div class="kpi-icon" data-ico="supplier"></div></div>
+            <div class="kpi kpi-rose"><div><div class="kpi-label">Total Due Payable</div><div class="kpi-val" id="statTotalDue">₹0.00</div></div><div class="kpi-icon" data-ico="money"></div></div>
+            <div class="kpi kpi-teal"><div><div class="kpi-label">Total Receivable</div><div class="kpi-val" id="statTotalReceivable">₹0.00</div></div><div class="kpi-icon" data-ico="money"></div></div>
+            <div class="kpi kpi-amber"><div><div class="kpi-label">Today Present</div><div class="kpi-val" id="statPresent">0</div></div><div class="kpi-icon" data-ico="calendar"></div></div>
+            <div class="kpi kpi-purple"><div><div class="kpi-label">Total GST</div><div class="kpi-val" id="statTotalGst">₹0.00</div><div class="kpi-sub" id="statGstFilingSub">Filed: 0 | Pending: 0</div></div><div class="kpi-icon" data-ico="invoice"></div></div>
+            <div class="kpi kpi-slate"><div><div class="kpi-label">Total TDS</div><div class="kpi-val" id="statTotalTds">₹0.00</div></div><div class="kpi-icon" data-ico="invoice"></div></div>
+            <div class="kpi kpi-indigo"><div><div class="kpi-label">Total Retention</div><div class="kpi-val" id="statTotalRetention">₹0.00</div></div><div class="kpi-icon" data-ico="invoice"></div></div>
+          </div>
+
+          <div class="summary-strip" id="dashBalanceCards"></div>
+
+          <div class="two-col">
+            <div class="card">
+              <h3><span class="badge badge-pay">I Have to Pay (Balance &gt; 0)</span></h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Name</th><th>Group</th><th class="right">Earned</th><th class="right">Paid</th><th class="right">Payable</th></tr></thead>
+                  <tbody id="dashPayableBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span class="badge badge-rec">I Will Receive (Balance &lt; 0)</span></h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Name</th><th>Group</th><th class="right">Earned</th><th class="right">Paid</th><th class="right">Receivable</th></tr></thead>
+                  <tbody id="dashReceivableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h3><span class="title-left"><span class="title-badge bg-amber" data-ico="invoice"></span>Project-Wise GST / TDS / Retention</span></h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Project</th><th class="right">Inv</th><th class="right">Subtotal</th><th class="right">GST</th><th class="right">TDS</th><th class="right">Ret.</th><th class="right">Net</th></tr></thead>
+                  <tbody id="dashProjectTaxBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span class="title-left"><span class="title-badge bg-purple" data-ico="supplier"></span>Supplier-Wise Summary</span></h3>
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Supplier</th><th class="right">Staff</th><th class="right">Earned</th><th class="right">Paid</th><th class="right">Balance</th></tr></thead>
+                  <tbody id="dashSupplierBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- STAFF -->
+        <section id="tab-staff" class="tab">
+          <div class="card">
+            <h2><span class="title-left"><span class="title-badge bg-indigo" data-ico="staff"></span><span id="staffFormTitle">Add Staff (Own Staff or Under Supplier)</span></span></h2>
+            <div class="edit-banner" id="staffEditBanner">
+              <span>Editing staff member. Update details and click "Update Staff".</span>
+              <button type="button" class="btn btn-outline btn-sm" id="cancelStaffEditBtn">Cancel Edit</button>
+            </div>
+            <form id="staffForm">
+              <div class="form-row">
+                <div><label for="staffOwner">Under (Own Staff / Supplier) *</label><select id="staffOwner"></select></div>
+                <div><label for="staffName">Staff / Labour Name *</label><input id="staffName" required placeholder="Full name" /></div>
+                <div><label for="staffRole">Role / Work</label><input id="staffRole" placeholder="e.g. Mason, Helper, Operator" /></div>
+                <div><label for="staffPhone">Mobile No</label><input id="staffPhone" placeholder="Mobile number" /></div>
+                <div><label for="staffAddress">Address</label><input id="staffAddress" placeholder="Village / City / Address" /></div>
+                <div><label for="staffRate">Daily Rate (₹) <span class="muted">(0 = Supplier Rate)</span></label><input id="staffRate" type="number" min="0" step="0.01" value="500" /></div>
+              </div>
+              <button type="submit" class="btn btn-primary" id="staffSubmitBtn">Add Staff</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>
+              <span class="title-left"><span class="title-badge bg-teal" data-ico="staff"></span>Staff List &amp; Payable</span>
+              <div class="search-wrap"><span class="s-ico" data-ico="search"></span><input id="staffSearchInput" type="search" placeholder="Search staff name, role, phone..." /></div>
+            </h2>
+            <div class="form-row">
+              <div><label for="staffListFilter">Filter by Group (Own / Supplier)</label><select id="staffListFilter"></select></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Staff</th><th>Under</th><th>Role</th><th>Mobile</th><th>Address</th><th class="right">Rate</th><th class="right">Days</th><th class="right">Earned</th><th class="right">Paid</th><th class="right">Balance</th><th>Action</th></tr></thead>
+                <tbody id="staffTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- SUPPLIERS -->
+        <section id="tab-suppliers" class="tab">
+          <div class="card">
+            <h2><span class="title-left"><span class="title-badge bg-purple" data-ico="supplier"></span><span id="supFormTitle">Add Supplier</span></span></h2>
+            <div class="edit-banner" id="supEditBanner">
+              <span>Editing supplier. Update details and click "Update Supplier".</span>
+              <button type="button" class="btn btn-outline btn-sm" id="cancelSupEditBtn">Cancel Edit</button>
+            </div>
+            <form id="supplierForm">
+              <div class="form-row">
+                <div><label for="supName">Supplier Name *</label><input id="supName" required placeholder="Supplier / Contractor name" /></div>
+                <div><label for="supItem">Work / Supply Category</label><input id="supItem" placeholder="e.g. Labour Supply, Masonry" /></div>
+                <div><label for="supRate">Default Daily Rate (₹) *</label><input id="supRate" type="number" min="0" step="0.01" value="500" required /></div>
+                <div><label for="supPhone">Phone</label><input id="supPhone" placeholder="Mobile number" /></div>
+                <div><label for="supAddress">Address</label><input id="supAddress" placeholder="City / Address" /></div>
+              </div>
+              <button type="submit" class="btn btn-primary" id="supSubmitBtn">Add Supplier</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>
+              <span class="title-left"><span class="title-badge bg-purple" data-ico="supplier"></span>Suppliers &amp; Their Assigned Labour</span>
+              <div class="search-wrap"><span class="s-ico" data-ico="search"></span><input id="supSearchInput" type="search" placeholder="Search supplier name, category, phone..." /></div>
+            </h2>
+            <div id="supplierGroupsWrap"></div>
+          </div>
+        </section>
+
+        <!-- PAYMENTS -->
+        <section id="tab-payments" class="tab">
+          <div class="card">
+            <h2>
+              <span class="title-left"><span class="title-badge bg-rose" data-ico="money"></span><span id="payFormTitle">Record Payment / Advance (with Bengali Voice)</span></span>
+              <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+                <input type="checkbox" id="voiceEnabledToggle" checked style="width:auto;" /> Bengali Voice On
+              </label>
+            </h2>
+            <div class="edit-banner" id="payEditBanner">
+              <span>Editing payment entry. Click "Update Payment" to save.</span>
+              <button type="button" class="btn btn-outline btn-sm" id="cancelPayEditBtn">Cancel Edit</button>
+            </div>
+            <form id="paymentForm">
+              <div class="form-row">
+                <div><label for="payDate">Date *</label><input id="payDate" type="date" required /></div>
+                <div><label for="payOwnerFilter">Select Group (Own / Supplier)</label><select id="payOwnerFilter"></select></div>
+                <div><label for="payStaff">Select Staff *</label><select id="payStaff" required></select></div>
+                <div><label for="payAmount">Amount (₹) *</label><input id="payAmount" type="number" min="0.01" step="0.01" required placeholder="e.g. 2000" /></div>
+                <div><label for="payNote">Note</label><input id="payNote" placeholder="Advance / Wage / Monthly" /></div>
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-teal" id="paySubmitBtn">Save Payment &amp; Announce</button>
+                <button type="button" class="btn btn-print" id="printSelectedStaffBtn">Print Selected Labour Statement</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="summary-strip" id="paySummaryStrip"></div>
+
+          <div class="card">
+            <h2>
+              <span class="title-left"><span class="title-badge bg-rose" data-ico="money"></span>Payment History</span>
+              <div class="search-wrap"><span class="s-ico" data-ico="search"></span><input id="paySearchInput" type="search" placeholder="Search payment by staff, note, date..." /></div>
+            </h2>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Staff</th><th>Under</th><th>Note</th><th class="right">Amount</th><th>Action</th></tr></thead>
+                <tbody id="paymentTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- INVOICE -->
+        <section id="tab-invoice" class="tab">
+          <div class="card no-print">
+            <h2><span class="title-left"><span class="title-badge bg-amber" data-ico="invoice"></span><span id="invFormTitle">Create Invoice (KM / CKM / GST / TDS / Retention)</span></span></h2>
+            <div class="edit-banner" id="invEditBanner">
+              <span>Editing saved invoice. Click "Update Invoice" to save changes.</span>
+              <button type="button" class="btn btn-outline btn-sm" id="cancelInvEditBtn">Cancel Edit</button>
+            </div>
+            <div class="form-row">
+              <div><label for="invNo">Invoice No</label><input id="invNo" /></div>
+              <div><label for="invDate">Invoice Date</label><input id="invDate" type="date" /></div>
+              <div><label for="invParty">Party / Client Name *</label><input id="invParty" placeholder="Customer / Party name" /></div>
+              <div><label for="invProject">Project Name</label><input id="invProject" placeholder="e.g. Barasat Fiber Line" /></div>
+            </div>
+            <div class="form-row">
+              <div><label for="invGstPct">GST %</label><input id="invGstPct" type="number" min="0" step="0.01" value="18" /></div>
+              <div><label for="invTdsPct">TDS %</label><input id="invTdsPct" type="number" min="0" step="0.01" value="0" /></div>
+              <div><label for="invRetPct">Retention %</label><input id="invRetPct" type="number" min="0" step="0.01" value="0" /></div>
+              <div><label for="invGstStatus">GST Filing Status</label><select id="invGstStatus"><option value="pending">Pending / Not Filed</option><option value="filed">Filed (Auto-Fill Date)</option></select></div>
+            </div>
+            <hr style="border:none;border-top:1px dashed #cbd5e1;margin:12px 0;" />
+            <div class="form-row">
+              <div><label for="itemDesc">Description *</label><input id="itemDesc" placeholder="Work or item description" /></div>
+              <div><label for="itemQty">Qty *</label><input id="itemQty" type="number" min="0" step="0.01" value="1" /></div>
+              <div>
+                <label for="itemUnit">Unit *</label>
+                <select id="itemUnit">
+                  <option value="km">km</option><option value="ckm">ckm</option><option value="mtr">mtr</option>
+                  <option value="pcs">pcs</option><option value="kg">kg</option><option value="gm">gm</option>
+                  <option value="box">box</option><option value="ltr">ltr</option><option value="sqft">sqft</option>
+                  <option value="set">set</option><option value="nos">nos</option>
+                </select>
+              </div>
+              <div><label for="itemRate">Rate (₹) *</label><input id="itemRate" type="number" min="0" step="0.01" value="0" /></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="addInvItemBtn">Add Item Line</button>
+              <button type="button" class="btn btn-teal" id="saveInvoiceBtn">Save Invoice</button>
+              <button type="button" class="btn btn-print" id="printCurrentInvBtn">Print Current Invoice</button>
+            </div>
+          </div>
+
+          <div class="card inv-preview">
+            <div class="inv-header">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div id="invLogoWrap"></div>
+                <div><h2 id="invCompanyName" style="margin:0;">My Company</h2><div class="muted" id="invCompanyMeta"></div></div>
+              </div>
+              <div class="right">
+                <div><strong>TAX INVOICE</strong> <span id="prevGstBadge" class="badge badge-pending">Pending</span></div>
+                <div class="muted">No: <span id="prevInvNo">-</span> | Date: <span id="prevInvDate">-</span></div>
+                <div class="muted">Project: <span id="prevInvProject">-</span></div>
+              </div>
+            </div>
+            <div style="margin-bottom:10px;"><strong>Party Name:</strong> <span id="prevParty">-</span></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>#</th><th>Description</th><th class="right">Qty</th><th>Unit</th><th class="right">Rate</th><th class="right">Amount</th><th class="no-print">Action</th></tr></thead>
+                <tbody id="invItemsBody"></tbody>
+                <tfoot>
+                  <tr><th colspan="5" class="right">Subtotal</th><th class="right" id="invSubTotal">₹0.00</th><th class="no-print"></th></tr>
+                  <tr><th colspan="5" class="right">GST (<span id="prevGstPct">0</span>%)</th><th class="right" id="invGstAmt">₹0.00</th><th class="no-print"></th></tr>
+                  <tr><th colspan="5" class="right">TDS (<span id="prevTdsPct">0</span>%)</th><th class="right" id="invTdsAmt">-₹0.00</th><th class="no-print"></th></tr>
+                  <tr><th colspan="5" class="right">Retention (<span id="prevRetPct">0</span>%)</th><th class="right" id="invRetAmt">-₹0.00</th><th class="no-print"></th></tr>
+                  <tr><th colspan="5" class="right">Net Payable / Grand Total</th><th class="right" id="invGrandTotal">₹0.00</th><th class="no-print"></th></tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <div class="card no-print">
+            <h3><span class="title-left"><span class="title-badge bg-amber" data-ico="invoice"></span>Saved Invoices &amp; Auto-GST Filing Tracker</span></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>No</th><th>Date</th><th>Party</th><th>Project</th><th class="right">Subtotal</th><th class="right">GST</th><th class="right">TDS</th><th class="right">Ret.</th><th class="right">Net</th><th>GST Filed?</th><th>Action</th></tr></thead>
+                <tbody id="savedInvoicesBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- STOCK -->
+        <section id="tab-stock" class="tab">
+          <div class="two-col">
+            <div class="card">
+              <h2><span class="title-left"><span class="title-badge bg-emerald" data-ico="stock"></span>Add Stock Item (Main Location)</span></h2>
+              <form id="stockItemForm">
+                <div class="form-row">
+                  <div><label for="stkName">Item Name *</label><input id="stkName" required placeholder="e.g. OFC Cable, HDPE Pipe" /></div>
+                  <div>
+                    <label for="stkUnit">Unit *</label>
+                    <select id="stkUnit"><option value="pcs">pcs</option><option value="mtr">mtr</option><option value="km">km</option><option value="ckm">ckm</option><option value="kg">kg</option><option value="bag">bag</option><option value="box">box</option><option value="set">set</option></select>
+                  </div>
+                  <div><label for="stkQty">Opening Qty *</label><input id="stkQty" type="number" min="0" step="0.01" required value="0" /></div>
+                  <div><label for="stkMainLoc">Main Location *</label><input id="stkMainLoc" required value="Main Store" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary">Add Stock Item</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2><span class="title-left"><span class="title-badge bg-amber" data-ico="supplier"></span>Dispatch Stock (Main → Site)</span></h2>
+              <form id="dispatchForm">
+                <div class="form-row">
+                  <div><label for="dspDate">Date *</label><input id="dspDate" type="date" required /></div>
+                  <div><label for="dspItem">Select Stock Item *</label><select id="dspItem" required></select></div>
+                  <div><label for="dspQty">Dispatch Qty *</label><input id="dspQty" type="number" min="0.01" step="0.01" required placeholder="0" /></div>
+                  <div><label for="dspToLoc">To Location / Site *</label><input id="dspToLoc" required placeholder="e.g. Barasat Site" /></div>
+                  <div><label for="dspProject">Project Name</label><input id="dspProject" placeholder="Project name" /></div>
+                  <div><label for="dspNote">Receiver / Note</label><input id="dspNote" placeholder="Taken by / Vehicle" /></div>
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-teal">Save Dispatch</button>
+                  <button type="button" class="btn btn-print" id="printStockReportBtn">Print Stock Report</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3><span class="title-left"><span class="title-badge bg-emerald" data-ico="stock"></span>Main Location Live Stock Balance</span></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Item</th><th>Unit</th><th>Main Location</th><th class="right">Opening Qty</th><th class="right">Dispatched</th><th class="right">Balance</th><th>Action</th></tr></thead>
+                <tbody id="stockItemsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3><span class="title-left"><span class="title-badge bg-amber" data-ico="supplier"></span>Stock Dispatch History</span></h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Item</th><th>From</th><th>To Site</th><th>Project</th><th>Note</th><th class="right">Qty</th><th>Action</th></tr></thead>
+                <tbody id="dispatchTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ATTENDANCE -->
+        <section id="tab-attendance" class="tab">
+          <div class="card">
+            <h2>
+              <span class="title-left"><span class="title-badge bg-teal" data-ico="calendar"></span>Attendance Calendar (Daily / Monthly / Yearly)</span>
+              <span class="btn-row no-print">
+                <select id="attA4Layout" aria-label="A4 Print Layout" style="width:auto;padding:6px 10px;font-size:12px;">
+                  <option value="1page">1-Page A4 (4×3)</option>
+                  <option value="2page">2-Page A4 (2×3/page)</option>
+                  <option value="landscape">Landscape A4 (4×3)</option>
+                </select>
+                <button type="button" class="btn btn-print btn-sm" id="printYearlyAttBtn">Print A4 Yearly</button>
+              </span>
+            </h2>
+            <div class="form-row">
+              <div><label for="attView">View</label><select id="attView"><option value="daily">Daily</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></div>
+              <div><label for="attDate">Select Date</label><input id="attDate" type="date" /></div>
+              <div><label for="attOwnerFilter">Staff Group (Own / Supplier)</label><select id="attOwnerFilter"></select></div>
+              <div><label for="attStaff">Staff (Monthly &amp; Yearly)</label><select id="attStaff"></select></div>
+            </div>
+            <div id="attContainer"></div>
+          </div>
+        </section>
+
+        <!-- SETTINGS & QR -->
+        <section id="tab-settings" class="tab">
+          <div class="card">
+            <h2><span class="title-left"><span class="title-badge bg-indigo" data-ico="company"></span>Company Details, Owner Photo &amp; Logo</span></h2>
+            <div class="form-row">
+              <div><label for="companyNameInput">Company Name</label><input id="companyNameInput" type="text" placeholder="Enter company name" /></div>
+              <div><label for="companyPhoneInput">Phone</label><input id="companyPhoneInput" type="text" placeholder="Phone number" /></div>
+              <div><label for="companyAddressInput">Address</label><input id="companyAddressInput" type="text" placeholder="Company address" /></div>
+              <div><label for="companyLogoInput">Company Logo</label><input id="companyLogoInput" type="file" accept="image/*" /></div>
+              <div><label for="ownerPhotoInput">Owner / Sidebar Badge Photo</label><input id="ownerPhotoInput" type="file" accept="image/*" /></div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveCompanyBtn">Save Company Details</button>
+              <button type="button" class="btn btn-outline" id="clearLogoBtn">Remove Logo</button>
+              <button type="button" class="btn btn-outline" id="clearOwnerPhotoBtn">Remove Owner Photo</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2><span class="title-left"><span class="title-badge bg-purple" data-ico="staff"></span>Sidebar Logo-With-Photo Customizer</span></h2>
+            <p class="muted">Upload a custom photo for any sidebar navigation tab, or pick from your uploaded photos.</p>
+            <div class="sidebar-custom-grid" id="sidebarPhotoCustomizer"></div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h2><span class="title-left"><span class="title-badge bg-indigo" data-ico="settings"></span>Display &amp; Backup</span></h2>
+              <p class="muted">Toggle PC / Laptop Mode for full-width compact tables, or export/import your JSON data backup anytime.</p>
+              <div class="btn-row" style="margin-bottom:12px;">
+                <button type="button" class="btn btn-primary" id="settingsPcToggleBtn">Toggle PC / Laptop Mode</button>
+                <button type="button" class="btn btn-outline" id="exportJsonBtn">Export Backup (JSON)</button>
+                <label class="btn btn-teal" style="margin:0;cursor:pointer;">
+                  Import Backup (JSON)
+                  <input type="file" id="importJsonInput" accept="application/json" style="display:none;" />
+                </label>
+              </div>
+              <button type="button" class="btn btn-danger" id="clearAllDataBtn">Clear All Data</button>
+            </div>
+
+            <div class="card">
+              <h2><span class="title-left"><span class="title-badge bg-teal" data-ico="qr"></span>QR Code Share &amp; Scanner</span></h2>
+              <div class="qr-box">
+                <canvas id="qrCanvas" width="176" height="176"></canvas>
+                <div class="muted" style="text-align:center;">Scan or copy link to open on your laptop/PC.</div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary btn-sm" id="copyLinkBtn">Copy Link</button>
+                  <button type="button" class="btn btn-teal btn-sm" id="startScannerBtn">Open Camera Scanner</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="stopScannerBtn" style="display:none;">Stop Scanner</button>
+                </div>
+                <video id="qrVideo" autoplay playsinline></video>
+                <div id="scannerStatus" class="muted"></div>
+                <div style="width:100%;">
+                  <label for="manualLinkInput">Manual Paste Link / JSON Backup</label>
+                  <div class="btn-row">
+                    <input id="manualLinkInput" type="text" placeholder="Paste link or JSON backup..." style="flex:1;" />
+                    <button type="button" class="btn btn-outline btn-sm" id="openManualLinkBtn">Apply</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Payment Animation Overlay -->
+  <div id="payOverlay">
+    <div class="pay-modal">
+      <div class="pay-check">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div id="animRecipientWrap" style="margin-bottom:4px;"></div>
+      <div class="pay-amount-big" id="animPayAmount">₹0</div>
+      <div class="pay-voice-banner">
+        <span id="animBengaliText">দুই হাজার টাকা দিলাম</span>
+        <small id="animRomanText">"Dui hazar taka dilam"</small>
+      </div>
+      <div class="btn-row" style="justify-content:center;margin-top:14px;">
+        <button type="button" class="btn btn-teal" id="replayVoiceBtn">Replay Voice</button>
+        <button type="button" class="btn btn-outline" id="closePayOverlayBtn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBox"></div>
+  <div id="printSheet"></div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const STORAGE_KEY = "business_manager_v4";
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      const ICONS = {
+        dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+        company: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1M9 13h1m4 0h1"/></svg>',
+        staff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/></svg>',
+        supplier: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>',
+        money: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4h12M6 9h12M6 14l8 7M6 14h4a4 4 0 0 0 0-8"/></svg>',
+        invoice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>',
+        stock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg>',
+        calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+        settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+        qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v7h-6"/></svg>',
+        laptop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 19h20"/></svg>',
+        menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>',
+        search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>'
+      };
+
+      const PORTRAITS = {
+        dashboard: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#4f46e5"/></linearGradient></defs><rect width="40" height="40" fill="url(#g1)"/><rect x="6" y="21" width="6" height="13" rx="2" fill="#e0f2fe"/><rect x="17" y="15" width="6" height="19" rx="2" fill="#ffffff"/><rect x="28" y="9" width="6" height="25" rx="2" fill="#bae6fd"/><circle cx="12" cy="11" r="4.5" fill="#fef08a"/><path d="M7 18c1-2.5 3-3.5 5-3.5s4 1 5 3.5" fill="#fff"/></svg>',
+        staff: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10b981"/><stop offset="100%" stop-color="#0f766e"/></linearGradient></defs><rect width="40" height="40" fill="url(#g2)"/><circle cx="16" cy="15" r="5.5" fill="#fef3c7"/><path d="M6 35c1.5-6.5 5.5-10 10-10s8.5 3.5 10 10" fill="#ecfdf5"/><circle cx="28" cy="17" r="4.5" fill="#fde68a"/><path d="M22 35c1-4.8 3.5-7.5 6.5-7.5s5.5 2.7 6.5 7.5" fill="#a7f3d0"/></svg>',
+        supplier: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b5cf6"/><stop offset="100%" stop-color="#db2777"/></linearGradient></defs><rect width="40" height="40" fill="url(#g3)"/><circle cx="14" cy="15" r="5" fill="#fce7f3"/><path d="M6 34c1-5.5 4.2-8.5 8-8.5s7 3 8 8.5" fill="#f3e8ff"/><rect x="21" y="18" width="14" height="9" rx="2" fill="#fef08a"/><path d="M21 21h14" stroke="#7c3aed" stroke-width="1.5"/><circle cx="24.5" cy="29" r="2.2" fill="#fff"/><circle cx="32.5" cy="29" r="2.2" fill="#fff"/></svg>',
+        money: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#e11d48"/><stop offset="100%" stop-color="#f97316"/></linearGradient></defs><rect width="40" height="40" fill="url(#g4)"/><circle cx="13" cy="15" r="5" fill="#fff7ed"/><path d="M5 34c1.2-5.5 4.2-8.5 8-8.5s6.8 3 8 8.5" fill="#ffe4e6"/><rect x="20" y="13" width="15" height="10" rx="2.5" fill="#fef08a"/><circle cx="27.5" cy="18" r="2.5" fill="#ea580c"/><path d="M22 28h13" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
+        invoice: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#d97706"/></linearGradient></defs><rect width="40" height="40" fill="url(#g5)"/><rect x="9" y="6" width="18" height="24" rx="2.5" fill="#ffffff"/><path d="M13 12h10M13 17h10M13 22h6" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/><circle cx="29" cy="29" r="7.5" fill="#10b981"/><text x="29" y="32" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">%</text></svg>',
+        stock: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g6" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#059669"/><stop offset="100%" stop-color="#16a34a"/></linearGradient></defs><rect width="40" height="40" fill="url(#g6)"/><polygon points="20,6 34,13.5 20,21 6,13.5" fill="#dcfce7"/><polygon points="6,13.5 20,21 20,35 6,27.5" fill="#86efac"/><polygon points="34,13.5 20,21 20,35 34,27.5" fill="#bbf7d0"/><path d="M13 10l14 7" stroke="#065f46" stroke-width="1.6"/></svg>',
+        calendar: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g7" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0284c7"/><stop offset="100%" stop-color="#0d9488"/></linearGradient></defs><rect width="40" height="40" fill="url(#g7)"/><rect x="7" y="9" width="26" height="24" rx="3.5" fill="#ffffff"/><rect x="7" y="9" width="26" height="7" rx="3.5" fill="#0f172a"/><circle cx="14" cy="22" r="2" fill="#10b981"/><circle cx="20" cy="22" r="2" fill="#0ea5e9"/><circle cx="26" cy="22" r="2" fill="#f59e0b"/><path d="M13 28.5l2.5 2.5 4.5-4.5" stroke="#059669" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
+        settings: '<svg viewBox="0 0 40 40"><defs><linearGradient id="g8" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#6366f1"/></linearGradient></defs><rect width="40" height="40" fill="url(#g8)"/><circle cx="15" cy="15" r="4.5" fill="#e2e8f0"/><path d="M8 33c1-5 3.8-7.5 7-7.5s6 2.5 7 7.5" fill="#cbd5e1"/><circle cx="28" cy="25" r="6.5" fill="none" stroke="#fef08a" stroke-width="2.4" stroke-dasharray="3 2"/><circle cx="28" cy="25" r="2.5" fill="#fff"/></svg>'
+      };
+
+      const SIDEBAR_TABS = [
+        { key: "dashboard", label: "Dashboard", icon: "dashboard" },
+        { key: "staff", label: "Staff", icon: "staff" },
+        { key: "suppliers", label: "Suppliers", icon: "supplier" },
+        { key: "payments", label: "Payments & Due", icon: "money" },
+        { key: "invoice", label: "Invoice & GST", icon: "invoice" },
+        { key: "stock", label: "Stock Report", icon: "stock" },
+        { key: "attendance", label: "Attendance", icon: "calendar" },
+        { key: "settings", label: "Settings & QR", icon: "settings" }
+      ];
+
+      document.querySelectorAll("[data-ico]").forEach((el) => { el.innerHTML = ICONS[el.dataset.ico] || ""; });
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem("business_manager_v3") || localStorage.getItem("business_manager_v2");
+          if (raw) {
+            const p = JSON.parse(raw);
+            return {
+              company: p.company || { name: "My Company", phone: "", address: "", logo: "", ownerPhoto: "" },
+              staff: Array.isArray(p.staff) ? p.staff : [],
+              suppliers: Array.isArray(p.suppliers) ? p.suppliers : [],
+              payments: Array.isArray(p.payments) ? p.payments : [],
+              invoices: Array.isArray(p.invoices) ? p.invoices : [],
+              attendance: p.attendance && typeof p.attendance === "object" ? p.attendance : {},
+              stockItems: Array.isArray(p.stockItems) ? p.stockItems : [],
+              dispatches: Array.isArray(p.dispatches) ? p.dispatches : [],
+              sidebarPhotos: p.sidebarPhotos && typeof p.sidebarPhotos === "object" ? p.sidebarPhotos : {}
+            };
+          }
+        } catch (e) {}
+        return { company: { name: "My Company", phone: "", address: "", logo: "", ownerPhoto: "" }, staff: [], suppliers: [], payments: [], invoices: [], attendance: {}, stockItems: [], dispatches: [], sidebarPhotos: {} };
+      }
+
+      let state = loadState();
+      let draftItems = [];
+      let editingStaffId = null, editingSupId = null, editingPayId = null, editingInvId = null;
+      let lastSpokenPhrase = "", qrStream = null;
+
+      function $(id) { return document.getElementById(id); }
+      function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+      function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+      function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+      function money(n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+      function toast(msg) {
+        const box = $("toastBox"); if (!box) return;
+        const el = document.createElement("div"); el.className = "toast"; el.textContent = msg; box.appendChild(el);
+        setTimeout(() => el.remove(), 2500);
+      }
+      function empAvatarHtml(isSup) { return '<span class="emp-avatar' + (isSup ? " sup" : "") + '">' + ICONS.staff + "</span>"; }
+      function empCellHtml(name, isSup) { return '<span class="emp-cell">' + empAvatarHtml(isSup) + "<span>" + esc(name) + "</span></span>"; }
+      function ownerName(ownerId) {
+        if (!ownerId || ownerId === "own") return "Own Staff";
+        const sup = state.suppliers.find((x) => x.id === ownerId);
+        return sup ? sup.name : "Own Staff";
+      }
+      function ownerBadge(ownerId) {
+        if (!ownerId || ownerId === "own") return '<span class="badge badge-own">Own Staff</span>';
+        return '<span class="badge badge-sup">' + esc(ownerName(ownerId)) + "</span>";
+      }
+
+      const BN_ONES = ["", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়", "দশ", "এগারো", "বারো", "তেরো", "চোদ্দো", "পনেরো", "ষোলো", "সতেরো", "আঠারো", "উনিশ", "বিশ", "একুশ", "বাইশ", "তেইশ", "চব্বিশ", "পঁচিশ", "ছাব্বিশ", "সাতাশ", "আটাশ", "ঊনত্রিশ", "ত্রিশ", "একত্রিশ", "বত্রিশ", "তেত্রিশ", "চৌত্রিশ", "পঁয়ত্রিশ", "ছত্রিশ", "সাঁইত্রিশ", "আটত্রিশ", "ঊনচল্লিশ", "চল্লিশ", "একচল্লিশ", "বিয়াল্লিশ", "তেতাল্লিশ", "চুয়াল্লিশ", "পঁয়তাল্লিশ", "ছেচল্লিশ", "সাতচল্লিশ", "আটচল্লিশ", "ঊনপঞ্চাশ", "পঞ্চাশ", "একান্ন", "বায়ান্ন", "তিপ্পান্ন", "চুয়ান্ন", "পঞ্চান্ন", "ছাপ্পান্ন", "সাতান্ন", "আটান্ন", "ঊনষাট", "ষাট", "একষট্টি", "বাষট্টি", "তেষট্টি", "চৌষট্টি", "পঁয়ষট্টি", "ছেষট্টি", "সাতষট্টি", "আটষট্টি", "ঊনসত্তর", "সত্তর", "একাত্তর", "বাহাত্তর", "তিয়াত্তর", "চুয়াত্তর", "পঁচাত্তর", "ছিয়াত্তর", "সাতাত্তর", "আটাত্তর", "ঊনআশি", "আশি", "একাশি", "বিরাশি", "তিরাশি", "চুরাশি", "পঁচাশি", "ছিয়াশি", "সাতাশি", "আটাশি", "ঊননব্বই", "নব্বই", "একানব্বই", "বিরানব্বই", "তিরানব্বই", "চুরানব্বই", "পঁচানব্বই", "ছিয়ানব্বই", "সাতানব্বই", "আটানব্বই", "নিরানব্বই"];
+      const RM_ONES = ["", "Ek", "Dui", "Tin", "Char", "Pach", "Chhoy", "Saat", "Aat", "Noy", "Dosh", "Egaro", "Baro", "Tero", "Choddo", "Ponero", "Sholo", "Sotero", "Atharo", "Unish", "Bish"];
+
+      function numberToBengaliWords(num) {
+        let n = Math.floor(Math.abs(Number(num) || 0));
+        if (n === 0) return { bn: "শূন্য", rm: "Shunno" };
+        const bn = [], rm = [];
+        const crore = Math.floor(n / 10000000); n %= 10000000;
+        const lakh = Math.floor(n / 100000); n %= 100000;
+        const thousand = Math.floor(n / 1000); n %= 1000;
+        const hundred = Math.floor(n / 100); n %= 100;
+        if (crore) { bn.push((BN_ONES[crore] || crore) + " কোটি"); rm.push((RM_ONES[crore] || crore) + " koti"); }
+        if (lakh) { bn.push((BN_ONES[lakh] || lakh) + " লক্ষ"); rm.push((RM_ONES[lakh] || lakh) + " lakh"); }
+        if (thousand) { bn.push((BN_ONES[thousand] || thousand) + " হাজার"); rm.push((RM_ONES[thousand] || thousand) + " hazar"); }
+        if (hundred) { bn.push((BN_ONES[hundred] || hundred) + " শত"); rm.push((RM_ONES[hundred] || hundred) + " sho"); }
+        if (n) { bn.push(BN_ONES[n] || String(n)); rm.push(RM_ONES[n] || String(n)); }
+        return { bn: bn.join(" "), rm: rm.join(" ") };
+      }
+
+      function speakBengali(textBn) {
+        const tog = $("voiceEnabledToggle");
+        if (tog && !tog.checked) return;
+        if (!("speechSynthesis" in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(textBn);
+          u.lang = "bn-IN"; u.rate = 0.92;
+          window.speechSynthesis.speak(u);
+        } catch (e) {}
+      }
+
+      function triggerPaymentAnimation(recipientName, isSup, amount) {
+        const w = numberToBengaliWords(amount);
+        const phraseBn = w.bn + " টাকা দিলাম", phraseRm = w.rm + " taka dilam";
+        lastSpokenPhrase = phraseBn;
+        if ($("animPayAmount")) $("animPayAmount").textContent = money(amount);
+        if ($("animRecipientWrap")) $("animRecipientWrap").innerHTML = empCellHtml(recipientName, isSup);
+        if ($("animBengaliText")) $("animBengaliText").textContent = phraseBn;
+        if ($("animRomanText")) $("animRomanText").textContent = '"' + phraseRm + '"';
+        if ($("payOverlay")) $("payOverlay").classList.add("show");
+        const icons = ["💵", "💰", "🪙", "₹", "✨"];
+        for (let i = 0; i < 16; i++) {
+          const el = document.createElement("div"); el.className = "fly-money"; el.textContent = icons[i % icons.length];
+          el.style.left = Math.random() * 92 + "vw"; el.style.animationDelay = (Math.random() * 0.5) + "s";
+          document.body.appendChild(el); setTimeout(() => el.remove(), 3000);
+        }
+        speakBengali(phraseBn);
+      }
+
+      function effectiveStaffRate(staff) {
+        const custom = Number(staff.rate || 0);
+        if (custom > 0) return custom;
+        if (staff.ownerId && staff.ownerId !== "own") {
+          const sup = state.suppliers.find((x) => x.id === staff.ownerId);
+          if (sup && Number(sup.defaultRate || 0) > 0) return Number(sup.defaultRate);
+        }
+        return 0;
+      }
+
+      function staffMetrics(staff) {
+        const suffix = "_" + staff.id;
+        let days = 0;
+        Object.keys(state.attendance).forEach((k) => { if (k.endsWith(suffix) && state.attendance[k] === "P") days++; });
+        const rate = effectiveStaffRate(staff);
+        const earned = days * rate;
+        const paid = state.payments.filter((p) => p.staffId === staff.id).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+        return { days, rate, earned, paid, due: earned - paid };
+      }
+
+      function calcInvoiceTotals(items, gstPct, tdsPct, retPct) {
+        const sub = items.reduce((s, it) => s + Number(it.qty) * Number(it.rate), 0);
+        const gst = sub * (Number(gstPct || 0) / 100);
+        const tds = sub * (Number(tdsPct || 0) / 100);
+        const ret = sub * (Number(retPct || 0) / 100);
+        return { sub, gst, tds, ret, net: sub + gst - tds - ret };
+      }
+
+      function populateOwnerDropdowns() {
+        const staffOwner = $("staffOwner");
+        const baseOptions = '<option value="own">Own Staff</option>' + state.suppliers.map((s) => '<option value="' + s.id + '">Supplier: ' + esc(s.name) + "</option>").join("");
+        if (staffOwner) { const prev = staffOwner.value || "own"; staffOwner.innerHTML = baseOptions; if ([...staffOwner.options].some((o) => o.value === prev)) staffOwner.value = prev; }
+        const filterOptions = '<option value="all">All (Own + All Suppliers)</option>' + baseOptions;
+        ["staffListFilter", "payOwnerFilter", "attOwnerFilter"].forEach((id) => {
+          const el = $(id); if (!el) return;
+          const prev = el.value || "all"; el.innerHTML = filterOptions;
+          if ([...el.options].some((o) => o.value === prev)) el.value = prev;
+        });
+      }
+
+      function getFilteredStaff(filterVal) {
+        if (!filterVal || filterVal === "all") return state.staff;
+        return state.staff.filter((s) => (s.ownerId || "own") === filterVal);
+      }
+
+      function populateStaffSelect(selectId, filterVal) {
+        const sel = $(selectId); if (!sel) return;
+        const prev = sel.value, list = getFilteredStaff(filterVal);
+        sel.innerHTML = list.length ? list.map((s) => '<option value="' + s.id + '">' + esc(s.name) + " (" + esc(ownerName(s.ownerId)) + ")</option>").join("") : '<option value="">No staff in this group</option>';
+        if (list.some((s) => s.id === prev)) sel.value = prev;
+      }
+
+      function logoHtml(company) {
+        const logoPart = company.logo ? '<img src="' + company.logo + '" alt="Logo" />' : '<div class="brand-placeholder">' + esc((company.name || "C").trim().charAt(0).toUpperCase() || "C") + "</div>";
+        const ownerPart = company.ownerPhoto ? '<span class="brand-owner-badge" title="Owner Photo"><img src="' + company.ownerPhoto + '" alt="Owner" /></span>' : '<span class="brand-owner-badge" title="Brand Badge">' + ICONS.company + "</span>";
+        return '<div class="brand-dual-frame">' + logoPart + ownerPart + "</div>";
+      }
+
+      function renderSidebarPhotos() {
+        const map = state.sidebarPhotos || {};
+        document.querySelectorAll("[data-nav-photo]").forEach((el) => {
+          const k = el.dataset.navPhoto;
+          const tabMeta = SIDEBAR_TABS.find((t) => t.key === k || t.icon === k);
+          const tabKey = tabMeta ? tabMeta.key : k;
+          const custom = map[tabKey];
+          el.innerHTML = custom ? '<img src="' + custom + '" alt="' + esc(tabKey) + '" />' : (PORTRAITS[tabKey] || PORTRAITS.dashboard);
+        });
+        const wrap = $("sidebarPhotoCustomizer"); if (!wrap) return;
+        wrap.innerHTML = SIDEBAR_TABS.map((t) => {
+          const cur = map[t.key] || "";
+          const thumb = cur ? '<img src="' + cur + '" alt="' + esc(t.label) + '" />' : (PORTRAITS[t.key] || PORTRAITS.dashboard);
+          const opts = '<option value="">Default Portrait</option>' + (state.company.logo ? '<option value="__LOGO__">Company Logo</option>' : "") + (state.company.ownerPhoto ? '<option value="__OWNER__">Owner Photo</option>' : "");
+          return '<div class="sidebar-custom-item"><div class="preview-thumb">' + thumb + '</div><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:12.5px;">' + esc(t.label) + '</div><select data-sidebar-pick="' + t.key + '" style="margin-top:4px;padding:4px 6px;font-size:11.5px;">' + opts + '</select><div class="btn-row" style="margin-top:5px;"><label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">Upload<input type="file" accept="image/*" data-sidebar-upload="' + t.key + '" style="display:none;" /></label>' + (cur ? '<button type="button" class="btn btn-danger btn-sm" data-sidebar-reset="' + t.key + '">Reset</button>' : "") + "</div></div></div>";
+        }).join("");
+      }
+
+      function renderCompany() {
+        const c = state.company, name = c.name || "My Company", meta = [c.address, c.phone].filter(Boolean).join(" | ");
+        if ($("headerCompanyName")) $("headerCompanyName").textContent = name;
+        if ($("headerCompanyMeta")) $("headerCompanyMeta").textContent = meta || "Add company details in Settings";
+        if ($("headerLogoWrap")) $("headerLogoWrap").innerHTML = logoHtml(c);
+        if ($("mobileCompanyTitle")) $("mobileCompanyTitle").textContent = name;
+        if ($("invCompanyName")) $("invCompanyName").textContent = name;
+        if ($("invCompanyMeta")) $("invCompanyMeta").textContent = meta;
+        if ($("invLogoWrap")) $("invLogoWrap").innerHTML = logoHtml(c);
+        if ($("companyNameInput")) $("companyNameInput").value = name;
+        if ($("companyPhoneInput")) $("companyPhoneInput").value = c.phone || "";
+        if ($("companyAddressInput")) $("companyAddressInput").value = c.address || "";
+        renderSidebarPhotos();
+      }
+
+      function renderDashboard() {
+        const dq = (($("dashSearchInput") && $("dashSearchInput").value) || "").toLowerCase();
+        const ownStaff = state.staff.filter((s) => !s.ownerId || s.ownerId === "own");
+        if ($("statStaff")) $("statStaff").textContent = state.staff.length;
+        if ($("statStaffBreak")) $("statStaffBreak").textContent = "Own: " + ownStaff.length + " | Sup: " + (state.staff.length - ownStaff.length);
+        if ($("statSuppliers")) $("statSuppliers").textContent = state.suppliers.length;
+
+        let totalPayable = 0, totalReceivable = 0, ownBal = 0, supBal = 0;
+        const payRows = [], recRows = [];
+        state.staff.forEach((s) => {
+          const m = staffMetrics(s), isSup = s.ownerId && s.ownerId !== "own";
+          if (isSup) supBal += m.due; else ownBal += m.due;
+          const match = !dq || (s.name + " " + ownerName(s.ownerId)).toLowerCase().includes(dq);
+          if (m.due > 0) { totalPayable += m.due; if (match) payRows.push("<tr><td>" + empCellHtml(s.name, isSup) + "</td><td>" + ownerBadge(s.ownerId) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.paid) + '</td><td class="right due-pos">' + money(m.due) + "</td></tr>"); }
+          else if (m.due < 0) { totalReceivable += Math.abs(m.due); if (match) recRows.push("<tr><td>" + empCellHtml(s.name, isSup) + "</td><td>" + ownerBadge(s.ownerId) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.paid) + '</td><td class="right due-neg">' + money(Math.abs(m.due)) + "</td></tr>"); }
+        });
+
+        if ($("statTotalDue")) $("statTotalDue").textContent = money(totalPayable);
+        if ($("statTotalReceivable")) $("statTotalReceivable").textContent = money(totalReceivable);
+        if ($("statPresent")) $("statPresent").textContent = state.staff.filter((s) => state.attendance[todayStr + "_" + s.id] === "P").length;
+        if ($("dashBalanceCards")) $("dashBalanceCards").innerHTML = '<div class="strip-box"><div class="lbl">Own Staff Net Balance</div><div class="val ' + (ownBal >= 0 ? "due-pos" : "due-neg") + '">' + money(ownBal) + '</div></div><div class="strip-box"><div class="lbl">Supplier Staff Net Balance</div><div class="val ' + (supBal >= 0 ? "due-pos" : "due-neg") + '">' + money(supBal) + '</div></div><div class="strip-box"><div class="lbl">Grand Net (Payable - Receivable)</div><div class="val">' + money(totalPayable - totalReceivable) + "</div></div>";
+        if ($("dashPayableBody")) $("dashPayableBody").innerHTML = payRows.length ? payRows.join("") : '<tr><td colspan="5" class="muted">No pending payable balances.</td></tr>';
+        if ($("dashReceivableBody")) $("dashReceivableBody").innerHTML = recRows.length ? recRows.join("") : '<tr><td colspan="5" class="muted">No receivable advance balances.</td></tr>';
+
+        let totalGst = 0, totalTds = 0, totalRet = 0, filedCount = 0, pendingCount = 0;
+        const projMap = {};
+        state.invoices.forEach((inv) => {
+          const sub = Number(inv.subtotal != null ? inv.subtotal : inv.total || 0), gst = Number(inv.gstAmount || 0), tds = Number(inv.tdsAmount || 0), ret = Number(inv.retentionAmount || 0), net = Number(inv.netTotal != null ? inv.netTotal : inv.total || 0);
+          totalGst += gst; totalTds += tds; totalRet += ret;
+          if (inv.gstStatus === "filed") filedCount++; else pendingCount++;
+          const p = (inv.project || "General").trim() || "General";
+          if (!projMap[p]) projMap[p] = { count: 0, sub: 0, gst: 0, tds: 0, ret: 0, net: 0 };
+          projMap[p].count++; projMap[p].sub += sub; projMap[p].gst += gst; projMap[p].tds += tds; projMap[p].ret += ret; projMap[p].net += net;
+        });
+        if ($("statTotalGst")) $("statTotalGst").textContent = money(totalGst);
+        if ($("statGstFilingSub")) $("statGstFilingSub").textContent = "Filed: " + filedCount + " | Pending: " + pendingCount;
+        if ($("statTotalTds")) $("statTotalTds").textContent = money(totalTds);
+        if ($("statTotalRetention")) $("statTotalRetention").textContent = money(totalRet);
+
+        const projKeys = Object.keys(projMap).filter((p) => !dq || p.toLowerCase().includes(dq));
+        if ($("dashProjectTaxBody")) $("dashProjectTaxBody").innerHTML = projKeys.length ? projKeys.map((p) => { const x = projMap[p]; return "<tr><td><strong>" + esc(p) + '</strong></td><td class="right">' + x.count + '</td><td class="right">' + money(x.sub) + '</td><td class="right">' + money(x.gst) + '</td><td class="right">' + money(x.tds) + '</td><td class="right">' + money(x.ret) + '</td><td class="right"><strong>' + money(x.net) + "</strong></td></tr>"; }).join("") : '<tr><td colspan="7" class="muted">No invoices saved yet.</td></tr>';
+        const supList = state.suppliers.filter((s) => !dq || s.name.toLowerCase().includes(dq));
+        if ($("dashSupplierBody")) $("dashSupplierBody").innerHTML = supList.length ? supList.map((sup) => {
+          const members = state.staff.filter((s) => s.ownerId === sup.id);
+          const earned = members.reduce((sum, s) => sum + staffMetrics(s).earned, 0);
+          const paid = members.reduce((sum, s) => sum + staffMetrics(s).paid, 0);
+          const due = earned - paid;
+          return "<tr><td>" + esc(sup.name) + '</td><td class="right">' + members.length + '</td><td class="right">' + money(earned) + '</td><td class="right">' + money(paid) + '</td><td class="right ' + (due > 0 ? "due-pos" : due < 0 ? "due-neg" : "due-zero") + '">' + money(due) + "</td></tr>";
+        }).join("") : '<tr><td colspan="5" class="muted">No suppliers added yet.</td></tr>';
+      }
+
+      function renderStaff() {
+        const tbody = $("staffTableBody"); if (!tbody) return;
+        const q = (($("staffSearchInput") && $("staffSearchInput").value) || "").toLowerCase();
+        const list = getFilteredStaff(($("staffListFilter") && $("staffListFilter").value) || "all").filter((s) => !q || (s.name + " " + (s.role || "") + " " + (s.phone || "") + " " + (s.address || "") + " " + ownerName(s.ownerId)).toLowerCase().includes(q));
+        tbody.innerHTML = list.length ? list.map((s) => {
+          const m = staffMetrics(s), isSup = s.ownerId && s.ownerId !== "own", cls = m.due > 0 ? "due-pos" : m.due < 0 ? "due-neg" : "due-zero";
+          return "<tr><td>" + empCellHtml(s.name, isSup) + "</td><td>" + ownerBadge(s.ownerId) + "</td><td>" + esc(s.role || "-") + "</td><td>" + esc(s.phone || "-") + "</td><td>" + esc(s.address || "-") + '</td><td class="right">' + money(m.rate) + '</td><td class="right">' + m.days + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.paid) + '</td><td class="right ' + cls + '">' + money(m.due) + '</td><td style="white-space:nowrap;"><button type="button" class="btn btn-print btn-sm" data-print-staff="' + s.id + '">Print</button> <button type="button" class="btn btn-edit btn-sm" data-edit-staff="' + s.id + '">Edit</button> <button type="button" class="btn btn-danger btn-sm" data-del-staff="' + s.id + '">Delete</button></td></tr>';
+        }).join("") : '<tr><td colspan="11" class="muted">No staff found.</td></tr>';
+      }
+
+      function renderSuppliers() {
+        const wrap = $("supplierGroupsWrap"); if (!wrap) return;
+        const q = (($("supSearchInput") && $("supSearchInput").value) || "").toLowerCase();
+        const sups = state.suppliers.filter((sup) => !q || (sup.name + " " + (sup.item || "") + " " + (sup.phone || "") + " " + (sup.address || "")).toLowerCase().includes(q));
+        if (!sups.length) { wrap.innerHTML = '<p class="muted">No suppliers found.</p>'; return; }
+        wrap.innerHTML = sups.map((sup) => {
+          const members = state.staff.filter((s) => s.ownerId === sup.id);
+          const totalEarned = members.reduce((sum, s) => sum + staffMetrics(s).earned, 0);
+          const totalPaid = members.reduce((sum, s) => sum + staffMetrics(s).paid, 0);
+          const totalDue = totalEarned - totalPaid, cls = totalDue > 0 ? "due-pos" : totalDue < 0 ? "due-neg" : "due-zero";
+          const rows = members.length ? members.map((s) => {
+            const m = staffMetrics(s);
+            return "<tr><td>" + empCellHtml(s.name, true) + "</td><td>" + esc(s.role || "-") + '</td><td class="right">' + money(m.rate) + '</td><td class="right">' + m.days + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.paid) + '</td><td class="right ' + (m.due > 0 ? "due-pos" : m.due < 0 ? "due-neg" : "due-zero") + '">' + money(m.due) + '</td><td style="white-space:nowrap;"><button type="button" class="btn btn-print btn-sm" data-print-staff="' + s.id + '">Print</button> <button type="button" class="btn btn-danger btn-sm" data-del-staff="' + s.id + '">Del</button></td></tr>';
+          }).join("") : '<tr><td colspan="8" class="muted">No manpower assigned under this supplier.</td></tr>';
+          return '<div class="sup-box"><div class="sup-layout"><div class="sup-meta-card"><strong style="font-size:15px;">' + esc(sup.name) + '</strong><div class="muted" style="margin-top:4px;">' + esc(sup.item || "Supplier") + '</div><div class="muted">Ph: ' + esc(sup.phone || "-") + " | " + esc(sup.address || "-") + '</div><div style="margin:8px 0;font-size:13px;">Default Rate: <strong>' + money(sup.defaultRate || 0) + '/day</strong></div><div style="font-size:13px;">Manpower: <strong>' + members.length + '</strong></div><div style="font-size:13px;">Balance: <span class="' + cls + '">' + money(totalDue) + '</span></div><div class="btn-row" style="margin-top:10px;"><button type="button" class="btn btn-print btn-sm" data-print-sup="' + sup.id + '">Print Ledger</button> <button type="button" class="btn btn-edit btn-sm" data-edit-sup="' + sup.id + '">Edit</button> <button type="button" class="btn btn-danger btn-sm" data-del-supplier="' + sup.id + '">Delete</button></div></div><div class="table-wrap"><table><thead><tr><th>Labour Name</th><th>Role</th><th class="right">Rate</th><th class="right">Days</th><th class="right">Earned</th><th class="right">Paid</th><th class="right">Balance</th><th>Action</th></tr></thead><tbody>' + rows + "</tbody></table></div></div></div>";
+        }).join("");
+      }
+
+      function renderPayments() {
+        const tbody = $("paymentTableBody"); if (!tbody) return;
+        const q = (($("paySearchInput") && $("paySearchInput").value) || "").toLowerCase();
+        const list = state.payments.filter((p) => {
+          if (!q) return true;
+          const st = state.staff.find((s) => s.id === p.staffId);
+          return ((st ? st.name : p.staffName || "") + " " + (p.note || "") + " " + p.date).toLowerCase().includes(q);
+        });
+        tbody.innerHTML = list.length ? list.map((p) => {
+          const st = state.staff.find((s) => s.id === p.staffId), isSup = (st ? st.ownerId : p.ownerId) !== "own";
+          return "<tr><td>" + esc(p.date) + "</td><td>" + empCellHtml(st ? st.name : p.staffName || "-", isSup) + "</td><td>" + ownerBadge(st ? st.ownerId : p.ownerId) + "</td><td>" + esc(p.note || "-") + '</td><td class="right"><strong>' + money(p.amount) + '</strong></td><td style="white-space:nowrap;"><button type="button" class="btn btn-edit btn-sm" data-edit-pay="' + p.id + '">Edit</button> <button type="button" class="btn btn-danger btn-sm" data-del-pay="' + p.id + '">Delete</button></td></tr>';
+        }).join("") : '<tr><td colspan="6" class="muted">No payments recorded yet.</td></tr>';
+        let totalPayable = 0, totalRec = 0, totalPaid = 0;
+        state.staff.forEach((s) => { const m = staffMetrics(s); totalPaid += m.paid; if (m.due > 0) totalPayable += m.due; else if (m.due < 0) totalRec += Math.abs(m.due); });
+        if ($("paySummaryStrip")) $("paySummaryStrip").innerHTML = '<div class="strip-box"><div class="lbl">Total Paid Out</div><div class="val">' + money(totalPaid) + '</div></div><div class="strip-box"><div class="lbl">I Have to Pay (Payable)</div><div class="val due-pos">' + money(totalPayable) + '</div></div><div class="strip-box"><div class="lbl">I Will Receive (Advance)</div><div class="val due-neg">' + money(totalRec) + "</div></div>";
+      }
+
+      function renderInvoicePreview() {
+        if ($("prevInvNo")) $("prevInvNo").textContent = ($("invNo") && $("invNo").value) || "-";
+        if ($("prevInvDate")) $("prevInvDate").textContent = ($("invDate") && $("invDate").value) || "-";
+        if ($("prevParty")) $("prevParty").textContent = ($("invParty") && $("invParty").value) || "-";
+        if ($("prevInvProject")) $("prevInvProject").textContent = ($("invProject") && $("invProject").value) || "-";
+        const gstPct = Number(($("invGstPct") && $("invGstPct").value) || 0), tdsPct = Number(($("invTdsPct") && $("invTdsPct").value) || 0), retPct = Number(($("invRetPct") && $("invRetPct").value) || 0), gstSt = ($("invGstStatus") && $("invGstStatus").value) || "pending";
+        const badge = $("prevGstBadge");
+        if (badge) { badge.className = "badge " + (gstSt === "filed" ? "badge-filed" : "badge-pending"); badge.textContent = gstSt === "filed" ? "GST Filed" : "GST Pending"; }
+        if ($("invItemsBody")) $("invItemsBody").innerHTML = draftItems.length ? draftItems.map((it, idx) => "<tr><td>" + (idx + 1) + "</td><td>" + esc(it.desc) + '</td><td class="right">' + Number(it.qty) + "</td><td>" + esc(it.unit) + '</td><td class="right">' + money(it.rate) + '</td><td class="right">' + money(Number(it.qty) * Number(it.rate)) + '</td><td class="no-print"><button type="button" class="btn btn-danger btn-sm" data-del-item="' + idx + '">Delete</button></td></tr>').join("") : '<tr><td colspan="7" class="muted">Add items above (supports km, ckm, mtr, pcs, etc.).</td></tr>';
+        const t = calcInvoiceTotals(draftItems, gstPct, tdsPct, retPct);
+        if ($("prevGstPct")) $("prevGstPct").textContent = gstPct; if ($("prevTdsPct")) $("prevTdsPct").textContent = tdsPct; if ($("prevRetPct")) $("prevRetPct").textContent = retPct;
+        if ($("invSubTotal")) $("invSubTotal").textContent = money(t.sub); if ($("invGstAmt")) $("invGstAmt").textContent = money(t.gst);
+        if ($("invTdsAmt")) $("invTdsAmt").textContent = "-" + money(t.tds); if ($("invRetAmt")) $("invRetAmt").textContent = "-" + money(t.ret);
+        if ($("invGrandTotal")) $("invGrandTotal").textContent = money(t.net);
+        if ($("savedInvoicesBody")) $("savedInvoicesBody").innerHTML = state.invoices.length ? state.invoices.map((inv) => {
+          const isFiled = inv.gstStatus === "filed", sub = inv.subtotal != null ? inv.subtotal : inv.total, net = inv.netTotal != null ? inv.netTotal : inv.total;
+          return "<tr><td>" + esc(inv.no) + "</td><td>" + esc(inv.date) + "</td><td>" + esc(inv.party) + "</td><td>" + esc(inv.project || "-") + '</td><td class="right">' + money(sub) + '</td><td class="right">' + money(inv.gstAmount || 0) + '</td><td class="right">' + money(inv.tdsAmount || 0) + '</td><td class="right">' + money(inv.retentionAmount || 0) + '</td><td class="right"><strong>' + money(net) + '</strong></td><td><button type="button" class="btn btn-sm ' + (isFiled ? "badge-filed" : "badge-pending") + '" data-toggle-gst="' + inv.id + '">' + (isFiled ? "✓ Filed" : "⚠ Pending") + '</button></td><td style="white-space:nowrap;"><button type="button" class="btn btn-print btn-sm" data-print-inv="' + inv.id + '">Print</button> <button type="button" class="btn btn-edit btn-sm" data-edit-inv="' + inv.id + '">Edit</button> <button type="button" class="btn btn-danger btn-sm" data-del-invoice="' + inv.id + '">Delete</button></td></tr>';
+        }).join("") : '<tr><td colspan="11" class="muted">No saved invoices yet.</td></tr>';
+      }
+
+      function renderStock() {
+        const sel = $("dspItem");
+        if (sel) { const prev = sel.value; sel.innerHTML = state.stockItems.length ? state.stockItems.map((it) => '<option value="' + it.id + '">' + esc(it.name) + " (" + esc(it.unit) + ")</option>").join("") : '<option value="">Add stock item first</option>'; if (state.stockItems.some((it) => it.id === prev)) sel.value = prev; }
+        if ($("stockItemsBody")) $("stockItemsBody").innerHTML = state.stockItems.length ? state.stockItems.map((it) => {
+          const dispatched = state.dispatches.filter((d) => d.itemId === it.id).reduce((s, d) => s + Number(d.qty || 0), 0), bal = Number(it.qty || 0) - dispatched;
+          return "<tr><td><strong>" + esc(it.name) + "</strong></td><td>" + esc(it.unit) + "</td><td>" + esc(it.mainLoc) + '</td><td class="right">' + Number(it.qty) + '</td><td class="right">' + dispatched + '</td><td class="right ' + (bal <= 0 ? "due-pos" : "due-neg") + '">' + bal + '</td><td><button type="button" class="btn btn-danger btn-sm" data-del-stock="' + it.id + '">Delete</button></td></tr>';
+        }).join("") : '<tr><td colspan="7" class="muted">No stock items added yet.</td></tr>';
+        if ($("dispatchTableBody")) $("dispatchTableBody").innerHTML = state.dispatches.length ? state.dispatches.map((d) => {
+          const it = state.stockItems.find((x) => x.id === d.itemId);
+          return "<tr><td>" + esc(d.date) + "</td><td><strong>" + esc(it ? it.name : d.itemName || "-") + "</strong></td><td>" + esc(d.fromLoc || "Main Store") + "</td><td>" + esc(d.toLoc) + "</td><td>" + esc(d.project || "-") + "</td><td>" + esc(d.note || "-") + '</td><td class="right"><strong>' + Number(d.qty) + " " + esc(it ? it.unit : "") + '</strong></td><td><button type="button" class="btn btn-danger btn-sm" data-del-dispatch="' + d.id + '">Delete</button></td></tr>';
+        }).join("") : '<tr><td colspan="8" class="muted">No stock dispatches recorded yet.</td></tr>';
+      }
+
+      function statusBadge(code) {
+        if (code === "P") return '<span class="badge badge-P">Present</span>';
+        if (code === "A") return '<span class="badge badge-A">Absent</span>';
+        if (code === "L") return '<span class="badge badge-L">Leave</span>';
+        return '<span class="muted">Unmarked</span>';
+      }
+      function nextStatus(code) { if (!code) return "P"; if (code === "P") return "A"; if (code === "A") return "L"; return ""; }
+
+      function renderAttendance() {
+        const container = $("attContainer"); if (!container) return;
+        const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
+        if (!list.length) { container.innerHTML = '<p class="muted">No staff in this group.</p>'; return; }
+        const view = ($("attView") && $("attView").value) || "daily";
+        const dateVal = ($("attDate") && $("attDate").value) || todayStr;
+        const staffId = ($("attStaff") && $("attStaff").value) || list[0].id;
+        const selectedStaff = state.staff.find((s) => s.id === staffId) || list[0];
+        const parts = dateVal.split("-");
+        const year = Number(parts[0]), month = Number(parts[1]);
+
+        if (view === "daily") {
+          container.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Staff</th><th>Under</th><th>Date</th><th>Status</th><th>Mark</th></tr></thead><tbody>' + list.map((s) => {
+            const key = dateVal + "_" + s.id, isSup = s.ownerId && s.ownerId !== "own";
+            return "<tr><td>" + empCellHtml(s.name, isSup) + "</td><td>" + ownerBadge(s.ownerId) + "</td><td>" + dateVal + "</td><td>" + statusBadge(state.attendance[key]) + '</td><td><button type="button" class="btn btn-outline btn-sm" data-mark="' + key + '" data-val="P">P</button> <button type="button" class="btn btn-outline btn-sm" data-mark="' + key + '" data-val="A">A</button> <button type="button" class="btn btn-outline btn-sm" data-mark="' + key + '" data-val="L">L</button> <button type="button" class="btn btn-outline btn-sm" data-mark="' + key + '" data-val="">Clear</button></td></tr>';
+          }).join("") + "</tbody></table></div>";
+          return;
+        }
+        if (view === "monthly") {
+          const daysInMonth = new Date(year, month, 0).getDate();
+          const dowNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+          const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => {
+            const d = i + 1;
+            const isSun = new Date(year, month - 1, d).getDay() === 0;
+            return '<th class="' + (isSun ? "sun-col" : "") + '">' + d + "</th>";
+          }).join("");
+          const dowHeaders = Array.from({ length: daysInMonth }, (_, i) => {
+            const d = i + 1;
+            const dow = new Date(year, month - 1, d).getDay();
+            return '<th class="dow-sub ' + (dow === 0 ? "sun-col" : "") + '">' + dowNames[dow] + "</th>";
+          }).join("");
+
+          let grandP = 0, grandA = 0, grandL = 0, grandC = 0;
+          const bodyRows = list.map((s, idx) => {
+            let p = 0, a = 0, l = 0, c = 0;
+            const cells = Array.from({ length: daysInMonth }, (_, i) => {
+              const d = i + 1;
+              const ds = year + "-" + String(month).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+              const key = ds + "_" + s.id;
+              const st = state.attendance[key] || "";
+              if (st === "P") p++; else if (st === "A") a++; else if (st === "L" || st === "HD" || st === "H") l++; else if (st === "C") c++;
+              const isSun = new Date(year, month - 1, d).getDay() === 0;
+              return '<td class="' + (isSun ? "sun-col" : "") + '"><button type="button" class="att-day-btn ' + (st ? "st-" + st : "") + '" data-cycle-sheet="' + key + '" title="' + ds + ' (' + esc(s.name) + ')">' + (st || "·") + "</button></td>";
+            }).join("");
+            grandP += p; grandA += a; grandL += l; grandC += c;
+            const isSup = s.ownerId && s.ownerId !== "own";
+            return "<tr><td>" + (idx + 1) + '</td><td class="col-name">' + empCellHtml(s.name, isSup) + "</td>" + cells +
+              '<td style="font-weight:800;color:#065f46;">' + p + '</td><td style="font-weight:800;color:#9f1239;">' + a + '</td><td style="font-weight:800;color:#334155;">' + (l + c) + "</td></tr>";
+          }).join("");
+
+          const monthLabel = new Date(year, month - 1, 1).toLocaleString("en-US", { month: "short" });
+          container.innerHTML =
+            '<div class="att-sheet-toolbar no-print">' +
+              '<div><strong>' + esc(state.company.name || "My Company") + "</strong> · Month: <strong>" + monthLabel + " " + year + '</strong> · Staff: <strong>' + list.length + '</strong></div>' +
+              '<div class="btn-row">' +
+                '<button type="button" class="btn btn-outline btn-sm" id="fillMonthPBtn">Fill Unmarked Mon-Sat as P</button>' +
+                '<button type="button" class="btn btn-print btn-sm" id="printMonthlySheetBtn">Print A4 Sheet</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="table-wrap"><table class="att-sheet-table"><thead>' +
+              '<tr><th rowspan="2">#</th><th rowspan="2" class="col-name">Name</th>' + dayHeaders + '<th rowspan="2">Present</th><th rowspan="2">Absent</th><th rowspan="2">Close/L</th></tr>' +
+              '<tr>' + dowHeaders + '</tr>' +
+            '</thead><tbody>' + bodyRows + '</tbody><tfoot><tr><th colspan="2" class="right">Total</th><th colspan="' + daysInMonth + '"></th><th>' + grandP + '</th><th>' + grandA + '</th><th>' + (grandL + grandC) + '</th></tr></tfoot></table></div>';
+          return;
+        }
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const dows = ["S", "M", "T", "W", "T", "F", "S"];
+        let totalP = 0, totalA = 0, totalL = 0;
+        const monthCards = months.map((mn, idx) => {
+          const m = idx + 1, firstDay = new Date(year, m - 1, 1).getDay(), dim = new Date(year, m, 0).getDate();
+          let mp = 0, ma = 0, ml = 0;
+          let cells = dows.map((w) => '<div class="yr-dow">' + w + "</div>").join("");
+          for (let i = 0; i < firstDay; i++) cells += "<div></div>";
+          for (let d = 1; d <= dim; d++) {
+            const ds = year + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0"), key = ds + "_" + staffId, st = state.attendance[key] || "";
+            if (st === "P") { mp++; totalP++; } else if (st === "A") { ma++; totalA++; } else if (st === "L") { ml++; totalL++; }
+            cells += '<button type="button" class="yr-day-btn ' + (st ? "st-" + st : "") + '" data-cycle="' + key + '" title="' + ds + '"><span>' + d + '</span><span class="yr-st">' + (st || "·") + "</span></button>";
+          }
+          return '<div class="yr-month-card"><div class="yr-month-head"><span>' + mn + " " + year + '</span><span class="muted">P:' + mp + " A:" + ma + " L:" + ml + '</span></div><div class="yr-cal-grid">' + cells + "</div></div>";
+        }).join("");
+        container.innerHTML = '<div class="yearly-toolbar"><div><strong>' + esc(selectedStaff.name) + "</strong> · " + year + ' Calendar (Click any date to cycle P → A → L → Clear)</div><div class="muted">Yearly Total — <strong>P: ' + totalP + "</strong> | <strong>A: " + totalA + "</strong> | <strong>L: " + totalL + '</strong></div></div><div class="yearly-grid">' + monthCards + "</div>";
+      }
+
+      function applyA4PageRule(layout) {
+        const dyn = $("dynamicA4PageStyle"), sheet = $("printSheet");
+        if (dyn) dyn.textContent = layout === "landscape" ? "@page { size: A4 landscape; margin: 6mm; }" : "@page { size: A4 portrait; margin: 7mm; }";
+        if (sheet) { sheet.classList.remove("a4-1page", "a4-2page", "a4-landscape"); sheet.classList.add("a4-" + layout); }
+      }
+
+      function printYearlyAttendance() {
+        const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
+        if (!list.length) return toast("No staff in this group.");
+        const staffId = ($("attStaff") && $("attStaff").value) || list[0].id;
+        const selectedStaff = state.staff.find((s) => s.id === staffId) || list[0];
+        const dateVal = ($("attDate") && $("attDate").value) || todayStr;
+        const year = Number((dateVal.split("-")[0]) || new Date().getFullYear());
+        const layout = ($("attA4Layout") && $("attA4Layout").value) || "1page";
+        applyA4PageRule(layout);
+
+        const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        const dows = ["S", "M", "T", "W", "T", "F", "S"];
+        let totalP = 0, totalA = 0, totalL = 0;
+
+        const monthCards = months.map((mn, idx) => {
+          const m = idx + 1, firstDay = new Date(year, m - 1, 1).getDay(), dim = new Date(year, m, 0).getDate();
+          let mp = 0, ma = 0, ml = 0;
+          let cells = dows.map((w) => '<div class="yr-dow">' + w + "</div>").join("");
+          for (let i = 0; i < firstDay; i++) cells += "<div></div>";
+          for (let d = 1; d <= dim; d++) {
+            const ds = year + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+            const st = state.attendance[ds + "_" + selectedStaff.id] || "";
+            if (st === "P") { mp++; totalP++; } else if (st === "A") { ma++; totalA++; } else if (st === "L") { ml++; totalL++; }
+            cells += '<div class="yr-day-btn ' + (st ? "st-" + st : "") + '"><span>' + d + '</span><span class="yr-st">' + (st || "·") + "</span></div>";
+          }
+          return '<div class="yr-month-card"><div class="yr-month-head"><span>' + mn + " " + year + '</span><span class="muted">P:' + mp + " A:" + ma + " L:" + ml + '</span></div><div class="yr-cal-grid">' + cells + "</div></div>";
+        }).join("");
+
+        $("printSheet").innerHTML = printCompanyHeaderHtml("YEARLY ATTENDANCE — " + selectedStaff.name + " (" + year + ")") +
+          '<div class="p-strip"><div class="p-box"><div class="lbl">Present (P)</div><div class="val">' + totalP + '</div></div><div class="p-box"><div class="lbl">Absent (A)</div><div class="val">' + totalA + '</div></div><div class="p-box"><div class="lbl">Leave (L)</div><div class="val">' + totalL + "</div></div></div>" +
+          '<div class="yearly-grid">' + monthCards + "</div>";
+        setTimeout(() => window.print(), 60);
+      }
+
+      function printCompanyHeaderHtml(title) {
+        const c = state.company, logo = c.logo ? '<img src="' + c.logo + '" alt="Logo" />' : "";
+        return '<div class="p-header"><div class="p-brand">' + logo + "<div><h1>" + esc(c.name || "My Company") + "</h1><div>" + esc(c.address || "") + (c.phone ? " | Ph: " + esc(c.phone) : "") + '</div></div></div><div style="text-align:right;"><strong>' + esc(title) + "</strong><div>Date: " + todayStr + "</div></div></div>";
+      }
+
+      function printMonthlySheet() {
+        const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
+        if (!list.length) return toast("No staff in this group.");
+        const dateVal = ($("attDate") && $("attDate").value) || todayStr;
+        const parts = dateVal.split("-");
+        const year = Number(parts[0]), month = Number(parts[1]);
+        const daysInMonth = new Date(year, month, 0).getDate();
+        const dowNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const monthLabel = new Date(year, month - 1, 1).toLocaleString("en-US", { month: "short" });
+        applyA4PageRule("landscape");
+
+        const dHdr = Array.from({ length: daysInMonth }, (_, i) => "<th>" + (i + 1) + "</th>").join("");
+        const wHdr = Array.from({ length: daysInMonth }, (_, i) => '<th style="font-size:8px;">' + dowNames[new Date(year, month - 1, i + 1).getDay()] + "</th>").join("");
+        let gP = 0, gA = 0, gC = 0;
+        const rows = list.map((s, idx) => {
+          let p = 0, a = 0, c = 0;
+          const tds = Array.from({ length: daysInMonth }, (_, i) => {
+            const ds = year + "-" + String(month).padStart(2, "0") + "-" + String(i + 1).padStart(2, "0");
+            const st = state.attendance[ds + "_" + s.id] || "";
+            if (st === "P") p++; else if (st === "A") a++; else if (st === "C" || st === "L" || st === "H") c++;
+            return "<td>" + esc(st || "") + "</td>";
+          }).join("");
+          gP += p; gA += a; gC += c;
+          return "<tr><td>" + (idx + 1) + "</td><td style='text-align:left;'>" + esc(s.name) + "</td>" + tds + "<td><strong>" + p + "</strong></td><td><strong>" + a + "</strong></td><td>" + c + "</td></tr>";
+        }).join("");
+
+        $("printSheet").innerHTML = printCompanyHeaderHtml("MONTHLY ATTENDANCE SHEET — " + monthLabel + " " + year) +
+          '<table class="att-sheet-table"><thead><tr><th rowspan="2">#</th><th rowspan="2">Name</th>' + dHdr + '<th rowspan="2">P</th><th rowspan="2">A</th><th rowspan="2">Close/L</th></tr><tr>' + wHdr + '</tr></thead><tbody>' + rows + '</tbody><tfoot><tr><th colspan="2">Total</th><th colspan="' + daysInMonth + '"></th><th>' + gP + '</th><th>' + gA + '</th><th>' + gC + '</th></tr></tfoot></table>';
+        window.print();
+      }
+
+      function printLabourStatement(staffId) {
+        const s = state.staff.find((x) => x.id === staffId); if (!s) return toast("Please select a staff member.");
+        const m = staffMetrics(s), pays = state.payments.filter((p) => p.staffId === s.id), monthMap = {};
+        pays.forEach((p) => { const mk = (p.date || "").slice(0, 7) || "Unknown"; monthMap[mk] = (monthMap[mk] || 0) + Number(p.amount || 0); });
+        const payRows = pays.map((p) => "<tr><td>" + esc(p.date) + "</td><td>" + esc(p.note || "-") + '</td><td class="right">' + money(p.amount) + "</td></tr>").join("") || '<tr><td colspan="3">No payments yet.</td></tr>';
+        const monthRows = Object.keys(monthMap).sort().map((mk) => "<tr><td>" + esc(mk) + '</td><td class="right">' + money(monthMap[mk]) + "</td></tr>").join("") || '<tr><td colspan="2">No monthly data.</td></tr>';
+        $("printSheet").innerHTML = printCompanyHeaderHtml("LABOUR PAYMENT STATEMENT") + '<div class="p-strip"><div class="p-box"><div class="lbl">Total Debit (Paid)</div><div class="val">' + money(m.paid) + '</div></div><div class="p-box"><div class="lbl">Total Credit (Earned)</div><div class="val">' + money(m.earned) + '</div></div><div class="p-box"><div class="lbl">Balance</div><div class="val">' + money(m.due) + '</div></div></div><div style="margin-bottom:12px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><strong>Labour:</strong> ' + esc(s.name) + " | <strong>Group:</strong> " + esc(ownerName(s.ownerId)) + "<br/><strong>Mobile:</strong> " + esc(s.phone || "-") + " | <strong>Address:</strong> " + esc(s.address || "-") + "<br/><strong>Role:</strong> " + esc(s.role || "-") + " | <strong>Rate:</strong> " + money(m.rate) + " | <strong>Days:</strong> " + m.days + "</div><h3>Payment Details</h3><table><thead><tr><th>Date</th><th>Note</th><th class='right'>Amount</th></tr></thead><tbody>" + payRows + "</tbody></table><h3>Month-Wise Summary</h3><table><thead><tr><th>Month</th><th class='right'>Total Paid</th></tr></thead><tbody>" + monthRows + "</tbody></table>";
+        window.print();
+      }
+
+      function printSupplierLedger(supId) {
+        const sup = state.suppliers.find((x) => x.id === supId); if (!sup) return;
+        const members = state.staff.filter((s) => s.ownerId === sup.id);
+        let totalDebit = 0, totalCredit = 0;
+        const rows = members.map((s) => { const m = staffMetrics(s); totalDebit += m.paid; totalCredit += m.earned; return "<tr><td>" + esc(s.name) + "</td><td>" + esc(s.role || "-") + "</td><td>" + esc(s.phone || "-") + '</td><td class="right">' + money(m.rate) + '</td><td class="right">' + m.days + '</td><td class="right">' + money(m.paid) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.due) + "</td></tr>"; }).join("") || '<tr><td colspan="8">No manpower assigned.</td></tr>';
+        $("printSheet").innerHTML = printCompanyHeaderHtml("SUPPLIER LEDGER REPORT") + '<div style="margin-bottom:12px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><strong>Supplier:</strong> ' + esc(sup.name) + " | <strong>Category:</strong> " + esc(sup.item || "-") + "<br/><strong>Phone:</strong> " + esc(sup.phone || "-") + " | <strong>Address:</strong> " + esc(sup.address || "-") + " | <strong>Default Rate:</strong> " + money(sup.defaultRate || 0) + '</div><div class="p-strip"><div class="p-box"><div class="lbl">Total Debit (Paid)</div><div class="val">' + money(totalDebit) + '</div></div><div class="p-box"><div class="lbl">Total Credit (Earned)</div><div class="val">' + money(totalCredit) + '</div></div><div class="p-box"><div class="lbl">Balance</div><div class="val">' + money(totalCredit - totalDebit) + "</div></div></div><table><thead><tr><th>Labour</th><th>Role</th><th>Mobile</th><th class='right'>Rate</th><th class='right'>Days</th><th class='right'>Paid</th><th class='right'>Earned</th><th class='right'>Balance</th></tr></thead><tbody>" + rows + "</tbody></table>";
+        window.print();
+      }
+
+      function printOverallStatement() {
+        let totalDebit = 0, totalCredit = 0;
+        const rows = state.staff.map((s) => { const m = staffMetrics(s); totalDebit += m.paid; totalCredit += m.earned; return "<tr><td>" + esc(s.name) + "</td><td>" + esc(ownerName(s.ownerId)) + "</td><td>" + esc(s.phone || "-") + '</td><td class="right">' + m.days + '</td><td class="right">' + money(m.paid) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.due) + "</td></tr>"; }).join("") || '<tr><td colspan="7">No staff.</td></tr>';
+        $("printSheet").innerHTML = printCompanyHeaderHtml("OVERALL PAYMENT & BALANCE REPORT") + '<div class="p-strip"><div class="p-box"><div class="lbl">Total Debit (Paid)</div><div class="val">' + money(totalDebit) + '</div></div><div class="p-box"><div class="lbl">Total Credit (Earned)</div><div class="val">' + money(totalCredit) + '</div></div><div class="p-box"><div class="lbl">Balance</div><div class="val">' + money(totalCredit - totalDebit) + "</div></div></div><table><thead><tr><th>Labour</th><th>Group</th><th>Mobile</th><th class='right'>Days</th><th class='right'>Debit (Paid)</th><th class='right'>Credit (Earned)</th><th class='right'>Balance</th></tr></thead><tbody>" + rows + "</tbody></table>";
+        window.print();
+      }
+
+      function printDashboardReport() {
+        let totalDebit = 0, totalCredit = 0, totalPay = 0, totalRec = 0;
+        const staffRows = state.staff.map((s) => { const m = staffMetrics(s); totalDebit += m.paid; totalCredit += m.earned; if (m.due > 0) totalPay += m.due; else if (m.due < 0) totalRec += Math.abs(m.due); return "<tr><td>" + esc(s.name) + "</td><td>" + esc(ownerName(s.ownerId)) + '</td><td class="right">' + money(m.paid) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.due) + "</td></tr>"; }).join("") || '<tr><td colspan="5">No staff.</td></tr>';
+        const supRows = state.suppliers.map((sup) => { const mem = state.staff.filter((s) => s.ownerId === sup.id); const e = mem.reduce((a, s) => a + staffMetrics(s).earned, 0); const p = mem.reduce((a, s) => a + staffMetrics(s).paid, 0); return "<tr><td>" + esc(sup.name) + '</td><td class="right">' + mem.length + '</td><td class="right">' + money(e) + '</td><td class="right">' + money(p) + '</td><td class="right">' + money(e - p) + "</td></tr>"; }).join("") || '<tr><td colspan="5">No suppliers.</td></tr>';
+        $("printSheet").innerHTML = printCompanyHeaderHtml("DASHBOARD SUMMARY REPORT") + '<div class="p-strip"><div class="p-box"><div class="lbl">Total Staff</div><div class="val">' + state.staff.length + '</div></div><div class="p-box"><div class="lbl">Total Payable</div><div class="val">' + money(totalPay) + '</div></div><div class="p-box"><div class="lbl">Total Receivable</div><div class="val">' + money(totalRec) + "</div></div></div><h3>Staff Payable / Receivable</h3><table><thead><tr><th>Name</th><th>Group</th><th class='right'>Debit (Paid)</th><th class='right'>Credit (Earned)</th><th class='right'>Balance</th></tr></thead><tbody>" + staffRows + "</tbody><tfoot><tr><th colspan='2' class='right'>Total</th><th class='right'>" + money(totalDebit) + "</th><th class='right'>" + money(totalCredit) + "</th><th class='right'>" + money(totalCredit - totalDebit) + "</th></tr></tfoot></table><h3>Supplier-Wise Summary</h3><table><thead><tr><th>Supplier</th><th class='right'>Staff</th><th class='right'>Earned</th><th class='right'>Paid</th><th class='right'>Balance</th></tr></thead><tbody>" + supRows + "</tbody></table>";
+        window.print();
+      }
+
+      function printInvoiceData(inv) {
+        const rows = (inv.items || []).map((it, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(it.desc) + '</td><td class="right">' + Number(it.qty) + "</td><td>" + esc(it.unit) + '</td><td class="right">' + money(it.rate) + '</td><td class="right">' + money(Number(it.qty) * Number(it.rate)) + "</td></tr>").join("") || '<tr><td colspan="6">No items added.</td></tr>';
+        const statusLabel = inv.gstStatus === "filed" ? "GST Filed" + (inv.gstFiledDate ? " (" + esc(inv.gstFiledDate) + ")" : "") : "GST Pending";
+        const sheet = $("printSheet"); if (!sheet) return window.print();
+        sheet.innerHTML = printCompanyHeaderHtml("TAX INVOICE") + '<div style="display:flex;justify-content:space-between;margin-bottom:10px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><div><strong>Party:</strong> ' + esc(inv.party || "-") + "<br/><strong>Project:</strong> " + esc(inv.project || "-") + '</div><div style="text-align:right;"><strong>No:</strong> ' + esc(inv.no || "-") + "<br/><strong>Date:</strong> " + esc(inv.date || "-") + "<br/><strong>Status:</strong> " + statusLabel + "</div></div><table><thead><tr><th>#</th><th>Description</th><th class='right'>Qty</th><th>Unit</th><th class='right'>Rate</th><th class='right'>Amount</th></tr></thead><tbody>" + rows + "</tbody><tfoot><tr><th colspan='5' class='right'>Subtotal</th><th class='right'>" + money(inv.subtotal || 0) + "</th></tr><tr><th colspan='5' class='right'>GST (" + (inv.gstPct || 0) + "%)</th><th class='right'>" + money(inv.gstAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>TDS (" + (inv.tdsPct || 0) + "%)</th><th class='right'>-" + money(inv.tdsAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>Retention (" + (inv.retPct || 0) + "%)</th><th class='right'>-" + money(inv.retentionAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>Net Payable</th><th class='right'>" + money(inv.netTotal || 0) + "</th></tr></tfoot></table>";
+        setTimeout(() => window.print(), 60);
+      }
+
+      function printStockReport() {
+        const sRows = state.stockItems.map((it) => { const d = state.dispatches.filter((x) => x.itemId === it.id).reduce((sum, x) => sum + Number(x.qty || 0), 0); return "<tr><td>" + esc(it.name) + "</td><td>" + esc(it.unit) + "</td><td>" + esc(it.mainLoc) + '</td><td class="right">' + it.qty + '</td><td class="right">' + d + '</td><td class="right">' + (Number(it.qty) - d) + "</td></tr>"; }).join("") || '<tr><td colspan="6">No stock items.</td></tr>';
+        const dRows = state.dispatches.map((d) => "<tr><td>" + esc(d.date) + "</td><td>" + esc(d.itemName || "-") + "</td><td>" + esc(d.fromLoc || "Main") + "</td><td>" + esc(d.toLoc) + "</td><td>" + esc(d.project || "-") + '</td><td class="right">' + d.qty + "</td></tr>").join("") || '<tr><td colspan="6">No dispatches.</td></tr>';
+        $("printSheet").innerHTML = printCompanyHeaderHtml("STOCK & DISPATCH REPORT") + "<h3>Main Location Balance</h3><table><thead><tr><th>Item</th><th>Unit</th><th>Location</th><th class='right'>Opening</th><th class='right'>Dispatched</th><th class='right'>Balance</th></tr></thead><tbody>" + sRows + "</tbody></table><h3>Site Dispatch History</h3><table><thead><tr><th>Date</th><th>Item</th><th>From</th><th>To Site</th><th>Project</th><th class='right'>Qty</th></tr></thead><tbody>" + dRows + "</tbody></table>";
+        window.print();
+      }
+
+      function drawQrCode(text) {
+        const canvas = $("qrCanvas"); if (!canvas) return;
+        const ctx = canvas.getContext("2d"), size = 21, cell = Math.floor(canvas.width / size);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const finder = (ox, oy) => { ctx.fillStyle = "#1e1b4b"; ctx.fillRect(ox * cell, oy * cell, 7 * cell, 7 * cell); ctx.fillStyle = "#ffffff"; ctx.fillRect((ox + 1) * cell, (oy + 1) * cell, 5 * cell, 5 * cell); ctx.fillStyle = "#1e1b4b"; ctx.fillRect((ox + 2) * cell, (oy + 2) * cell, 3 * cell, 3 * cell); };
+        finder(0, 0); finder(size - 7, 0); finder(0, size - 7);
+        let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+        ctx.fillStyle = "#0f172a";
+        for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+          if ((x < 8 && y < 8) || (x >= size - 8 && y < 8) || (x < 8 && y >= size - 8)) continue;
+          if (Math.abs((h ^ (x * 374761393 + y * 668265263)) % 10) < 5) ctx.fillRect(x * cell, y * cell, cell, cell);
+        }
+      }
+
+      function renderAll() {
+        populateOwnerDropdowns();
+        populateStaffSelect("payStaff", ($("payOwnerFilter") && $("payOwnerFilter").value) || "all");
+        populateStaffSelect("attStaff", ($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
+        renderCompany(); renderStaff(); renderSuppliers(); renderPayments(); renderInvoicePreview(); renderStock(); renderAttendance(); renderDashboard();
+        drawQrCode(window.location.href || "business-manager");
+      }
+
+      function switchTab(tabName) {
+        document.querySelectorAll(".sidebar-nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+        document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + tabName));
+        if ($("appSidebar")) $("appSidebar").classList.remove("open");
+        if ($("sidebarBackdrop")) $("sidebarBackdrop").classList.remove("open");
+      }
+
+      document.querySelectorAll(".sidebar-nav button").forEach((btn) => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+      if ($("mobileMenuBtn")) $("mobileMenuBtn").addEventListener("click", () => { $("appSidebar").classList.add("open"); $("sidebarBackdrop").classList.add("open"); });
+      if ($("sidebarBackdrop")) $("sidebarBackdrop").addEventListener("click", () => { $("appSidebar").classList.remove("open"); $("sidebarBackdrop").classList.remove("open"); });
+
+      function togglePcMode() {
+        document.body.classList.toggle("pc-mode");
+        const on = document.body.classList.contains("pc-mode");
+        if ($("pcModeLabel")) $("pcModeLabel").textContent = on ? "ON" : "OFF";
+        toast(on ? "PC / Laptop Mode ON" : "Standard View ON");
+      }
+      ["pcModeBtn", "mobilePcBtn", "settingsPcToggleBtn"].forEach((id) => { if ($(id)) $(id).addEventListener("click", togglePcMode); });
+
+      if ($("printDashboardBtn")) $("printDashboardBtn").addEventListener("click", printDashboardReport);
+      if ($("printOverallStatementBtn")) $("printOverallStatementBtn").addEventListener("click", printOverallStatement);
+      if ($("printSelectedStaffBtn")) $("printSelectedStaffBtn").addEventListener("click", () => printLabourStatement($("payStaff").value));
+      if ($("printStockReportBtn")) $("printStockReportBtn").addEventListener("click", printStockReport);
+      if ($("printYearlyAttBtn")) $("printYearlyAttBtn").addEventListener("click", printYearlyAttendance);
+      if ($("attA4Layout")) $("attA4Layout").addEventListener("change", (e) => applyA4PageRule(e.target.value));
+
+      if ($("closePayOverlayBtn")) $("closePayOverlayBtn").addEventListener("click", () => $("payOverlay").classList.remove("show"));
+      if ($("replayVoiceBtn")) $("replayVoiceBtn").addEventListener("click", () => speakBengali(lastSpokenPhrase));
+
+      if ($("saveCompanyBtn")) $("saveCompanyBtn").addEventListener("click", () => {
+        state.company.name = ($("companyNameInput").value || "").trim() || "My Company";
+        state.company.phone = ($("companyPhoneInput").value || "").trim();
+        state.company.address = ($("companyAddressInput").value || "").trim();
+        const fi = $("companyLogoInput"), oi = $("ownerPhotoInput");
+        const readFile = (input) => new Promise((resolve) => {
+          if (!input || !input.files || !input.files[0]) return resolve(null);
+          const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(input.files[0]);
+        });
+        Promise.all([readFile(fi), readFile(oi)]).then(([logoData, ownerData]) => {
+          if (logoData) state.company.logo = logoData;
+          if (ownerData) state.company.ownerPhoto = ownerData;
+          saveState(); renderAll(); toast("Company, logo & photo saved!");
+        });
+      });
+      if ($("clearLogoBtn")) $("clearLogoBtn").addEventListener("click", () => { state.company.logo = ""; if ($("companyLogoInput")) $("companyLogoInput").value = ""; saveState(); renderAll(); });
+      if ($("clearOwnerPhotoBtn")) $("clearOwnerPhotoBtn").addEventListener("click", () => { state.company.ownerPhoto = ""; if ($("ownerPhotoInput")) $("ownerPhotoInput").value = ""; saveState(); renderAll(); });
+
+      document.addEventListener("change", (e) => {
+        const sel = e.target.closest("select[data-sidebar-pick]");
+        if (sel) {
+          const key = sel.dataset.sidebarPick; let val = sel.value;
+          if (val === "__LOGO__") val = state.company.logo || "";
+          if (val === "__OWNER__") val = state.company.ownerPhoto || "";
+          if (val) state.sidebarPhotos[key] = val; else delete state.sidebarPhotos[key];
+          saveState(); renderSidebarPhotos(); toast("Sidebar tab photo updated!"); return;
+        }
+        const up = e.target.closest("input[type='file'][data-sidebar-upload]");
+        if (up && up.files && up.files[0]) {
+          const key = up.dataset.sidebarUpload, r = new FileReader();
+          r.onload = () => { state.sidebarPhotos[key] = r.result; saveState(); renderSidebarPhotos(); toast("Custom tab photo saved!"); };
+          r.readAsDataURL(up.files[0]);
+        }
+      });
+
+      function resetStaffForm() { editingStaffId = null; if ($("staffForm")) $("staffForm").reset(); if ($("staffRate")) $("staffRate").value = "500"; if ($("staffFormTitle")) $("staffFormTitle").textContent = "Add Staff (Own Staff or Under Supplier)"; if ($("staffSubmitBtn")) $("staffSubmitBtn").textContent = "Add Staff"; if ($("staffEditBanner")) $("staffEditBanner").classList.remove("show"); }
+      if ($("cancelStaffEditBtn")) $("cancelStaffEditBtn").addEventListener("click", resetStaffForm);
+      if ($("staffForm")) $("staffForm").addEventListener("submit", (e) => {
+        e.preventDefault(); const name = ($("staffName").value || "").trim(); if (!name) return;
+        const obj = { ownerId: $("staffOwner").value || "own", name, role: ($("staffRole").value || "").trim(), phone: ($("staffPhone").value || "").trim(), address: ($("staffAddress").value || "").trim(), rate: Number($("staffRate").value || 0) };
+        if (editingStaffId) { const i = state.staff.findIndex((s) => s.id === editingStaffId); if (i >= 0) state.staff[i] = { ...state.staff[i], ...obj }; toast("Staff updated!"); }
+        else { state.staff.push({ id: uid(), ...obj }); toast("Staff added!"); }
+        resetStaffForm(); saveState(); renderAll();
+      });
+      if ($("staffListFilter")) $("staffListFilter").addEventListener("change", renderStaff);
+      if ($("staffSearchInput")) $("staffSearchInput").addEventListener("input", renderStaff);
+      if ($("dashSearchInput")) $("dashSearchInput").addEventListener("input", renderDashboard);
+
+      function resetSupForm() { editingSupId = null; if ($("supplierForm")) $("supplierForm").reset(); if ($("supRate")) $("supRate").value = "500"; if ($("supFormTitle")) $("supFormTitle").textContent = "Add Supplier"; if ($("supSubmitBtn")) $("supSubmitBtn").textContent = "Add Supplier"; if ($("supEditBanner")) $("supEditBanner").classList.remove("show"); }
+      if ($("cancelSupEditBtn")) $("cancelSupEditBtn").addEventListener("click", resetSupForm);
+      if ($("supplierForm")) $("supplierForm").addEventListener("submit", (e) => {
+        e.preventDefault(); const name = ($("supName").value || "").trim(); if (!name) return;
+        const obj = { name, item: ($("supItem").value || "").trim(), defaultRate: Number($("supRate").value || 0), phone: ($("supPhone").value || "").trim(), address: ($("supAddress").value || "").trim() };
+        if (editingSupId) { const i = state.suppliers.findIndex((s) => s.id === editingSupId); if (i >= 0) state.suppliers[i] = { ...state.suppliers[i], ...obj }; toast("Supplier updated!"); }
+        else { state.suppliers.push({ id: uid(), ...obj }); toast("Supplier added!"); }
+        resetSupForm(); saveState(); renderAll();
+      });
+      if ($("supSearchInput")) $("supSearchInput").addEventListener("input", renderSuppliers);
+
+      function resetPayForm() { editingPayId = null; if ($("payAmount")) $("payAmount").value = ""; if ($("payNote")) $("payNote").value = ""; if ($("payFormTitle")) $("payFormTitle").textContent = "Record Payment / Advance (with Bengali Voice)"; if ($("paySubmitBtn")) $("paySubmitBtn").textContent = "Save Payment & Announce"; if ($("payEditBanner")) $("payEditBanner").classList.remove("show"); }
+      if ($("cancelPayEditBtn")) $("cancelPayEditBtn").addEventListener("click", resetPayForm);
+      if ($("payOwnerFilter")) $("payOwnerFilter").addEventListener("change", (e) => populateStaffSelect("payStaff", e.target.value));
+      if ($("paymentForm")) $("paymentForm").addEventListener("submit", (e) => {
+        e.preventDefault(); const staffId = $("payStaff").value, amount = Number($("payAmount").value || 0); if (!staffId || amount <= 0) return;
+        const st = state.staff.find((s) => s.id === staffId);
+        const obj = { date: $("payDate").value || todayStr, staffId, staffName: st ? st.name : "", ownerId: st ? st.ownerId : "own", amount, note: ($("payNote").value || "").trim() };
+        if (editingPayId) { const i = state.payments.findIndex((p) => p.id === editingPayId); if (i >= 0) state.payments[i] = { ...state.payments[i], ...obj }; resetPayForm(); saveState(); renderAll(); toast("Payment updated!"); }
+        else { state.payments.unshift({ id: uid(), ...obj }); resetPayForm(); saveState(); renderAll(); triggerPaymentAnimation(st ? st.name : "Staff", !!(st && st.ownerId && st.ownerId !== "own"), amount); }
+      });
+      if ($("paySearchInput")) $("paySearchInput").addEventListener("input", renderPayments);
+
+      function resetInvForm() { editingInvId = null; draftItems = []; if ($("invNo")) $("invNo").value = "INV-" + (state.invoices.length + 1); if ($("invFormTitle")) $("invFormTitle").textContent = "Create Invoice (KM / CKM / GST / TDS / Retention)"; if ($("saveInvoiceBtn")) $("saveInvoiceBtn").textContent = "Save Invoice"; if ($("invEditBanner")) $("invEditBanner").classList.remove("show"); renderInvoicePreview(); }
+      if ($("cancelInvEditBtn")) $("cancelInvEditBtn").addEventListener("click", resetInvForm);
+      ["invNo", "invDate", "invParty", "invProject", "invGstPct", "invTdsPct", "invRetPct", "invGstStatus"].forEach((id) => { if ($(id)) { $(id).addEventListener("input", renderInvoicePreview); $(id).addEventListener("change", renderInvoicePreview); } });
+      if ($("addInvItemBtn")) $("addInvItemBtn").addEventListener("click", () => {
+        const desc = ($("itemDesc").value || "").trim(), qty = Number($("itemQty").value || 0); if (!desc || qty <= 0) return toast("Enter item description & qty.");
+        draftItems.push({ desc, qty, unit: $("itemUnit").value, rate: Number($("itemRate").value || 0) });
+        $("itemDesc").value = ""; $("itemQty").value = "1"; $("itemRate").value = "0"; renderInvoicePreview();
+      });
+      if ($("saveInvoiceBtn")) $("saveInvoiceBtn").addEventListener("click", () => {
+        const party = ($("invParty").value || "").trim(); if (!party || !draftItems.length) return toast("Enter Party Name & at least 1 item.");
+        const gstPct = Number($("invGstPct").value || 0), tdsPct = Number($("invTdsPct").value || 0), retPct = Number($("invRetPct").value || 0), gstStatus = $("invGstStatus").value;
+        const t = calcInvoiceTotals(draftItems, gstPct, tdsPct, retPct);
+        const obj = { no: ($("invNo").value || "").trim() || "INV-" + (state.invoices.length + 1), date: $("invDate").value || todayStr, party, project: ($("invProject").value || "").trim(), items: draftItems.slice(), gstPct, tdsPct, retPct, subtotal: t.sub, gstAmount: t.gst, tdsAmount: t.tds, retentionAmount: t.ret, netTotal: t.net, total: t.net, gstStatus, gstFiledDate: gstStatus === "filed" ? todayStr : "" };
+        if (editingInvId) { const i = state.invoices.findIndex((x) => x.id === editingInvId); if (i >= 0) state.invoices[i] = { ...state.invoices[i], ...obj }; toast("Invoice updated!"); }
+        else { state.invoices.unshift({ id: uid(), ...obj }); toast("Invoice saved!"); }
+        resetInvForm(); saveState(); renderAll();
+      });
+      if ($("printCurrentInvBtn")) $("printCurrentInvBtn").addEventListener("click", () => {
+        const gstPct = Number(($("invGstPct") && $("invGstPct").value) || 0), tdsPct = Number(($("invTdsPct") && $("invTdsPct").value) || 0), retPct = Number(($("invRetPct") && $("invRetPct").value) || 0), gstStatus = ($("invGstStatus") && $("invGstStatus").value) || "pending";
+        const t = calcInvoiceTotals(draftItems, gstPct, tdsPct, retPct);
+        printInvoiceData({ no: ($("invNo") && $("invNo").value) || "DRAFT", date: ($("invDate") && $("invDate").value) || todayStr, party: ($("invParty") && $("invParty").value) || "-", project: ($("invProject") && $("invProject").value) || "-", items: draftItems, gstPct, tdsPct, retPct, gstStatus, gstFiledDate: gstStatus === "filed" ? todayStr : "", subtotal: t.sub, gstAmount: t.gst, tdsAmount: t.tds, retentionAmount: t.ret, netTotal: t.net });
+      });
+
+      if ($("stockItemForm")) $("stockItemForm").addEventListener("submit", (e) => { e.preventDefault(); state.stockItems.push({ id: uid(), name: ($("stkName").value || "").trim(), unit: $("stkUnit").value, qty: Number($("stkQty").value || 0), mainLoc: ($("stkMainLoc").value || "").trim() || "Main Store" }); e.target.reset(); $("stkMainLoc").value = "Main Store"; saveState(); renderAll(); toast("Stock item added!"); });
+      if ($("dispatchForm")) $("dispatchForm").addEventListener("submit", (e) => { e.preventDefault(); const it = state.stockItems.find((x) => x.id === $("dspItem").value); if (!it) return toast("Add a stock item first."); state.dispatches.unshift({ id: uid(), date: $("dspDate").value || todayStr, itemId: it.id, itemName: it.name, qty: Number($("dspQty").value || 0), fromLoc: it.mainLoc || "Main Store", toLoc: ($("dspToLoc").value || "").trim(), project: ($("dspProject").value || "").trim(), note: ($("dspNote").value || "").trim() }); $("dspQty").value = ""; $("dspToLoc").value = ""; $("dspNote").value = ""; saveState(); renderAll(); toast("Stock dispatched!"); });
+
+      if ($("attOwnerFilter")) $("attOwnerFilter").addEventListener("change", (e) => { populateStaffSelect("attStaff", e.target.value); renderAttendance(); });
+      ["attView", "attDate", "attStaff"].forEach((id) => { if ($(id)) $(id).addEventListener("change", renderAttendance); });
+
+      if ($("copyLinkBtn")) $("copyLinkBtn").addEventListener("click", () => {
+        const url = window.location.href;
+        const fallback = () => { const t = document.createElement("textarea"); t.value = url; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Link copied!"); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => toast("Link copied!")).catch(fallback); else fallback();
+      });
+      if ($("startScannerBtn")) $("startScannerBtn").addEventListener("click", async () => {
+        const v = $("qrVideo"), s = $("scannerStatus");
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { s.textContent = "Camera not supported here. Use manual paste."; return; }
+        try { qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); v.srcObject = qrStream; v.style.display = "block"; $("stopScannerBtn").style.display = "inline-flex"; s.textContent = "Camera active."; }
+        catch (err) { s.textContent = "Camera permission blocked. Use manual paste."; }
+      });
+      if ($("stopScannerBtn")) $("stopScannerBtn").addEventListener("click", () => { if (qrStream) { qrStream.getTracks().forEach((t) => t.stop()); qrStream = null; } if ($("qrVideo")) $("qrVideo").style.display = "none"; if ($("stopScannerBtn")) $("stopScannerBtn").style.display = "none"; if ($("scannerStatus")) $("scannerStatus").textContent = ""; });
+      if ($("openManualLinkBtn")) $("openManualLinkBtn").addEventListener("click", () => { const val = ($("manualLinkInput").value || "").trim(); if (!val) return; if (val.startsWith("{")) { try { state = { ...state, ...JSON.parse(val) }; saveState(); renderAll(); toast("JSON imported!"); } catch (e) { toast("Invalid JSON."); } } else window.open(val, "_blank"); });
+      if ($("exportJsonBtn")) $("exportJsonBtn").addEventListener("click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" })); a.download = "business-manager-backup-" + todayStr + ".json"; a.click(); toast("Backup downloaded!"); });
+      if ($("importJsonInput")) $("importJsonInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { state = { ...state, ...JSON.parse(r.result) }; saveState(); renderAll(); toast("Backup restored!"); } catch (err) { toast("Invalid file."); } }; r.readAsText(f); });
+      if ($("clearAllDataBtn")) $("clearAllDataBtn").addEventListener("click", () => { localStorage.removeItem(STORAGE_KEY); location.reload(); });
+
+      document.addEventListener("click", (e) => {
+        const btn = e.target.closest("button"); if (!btn) return;
+        const ds = btn.dataset;
+        if (ds.editStaff) { const s = state.staff.find((x) => x.id === ds.editStaff); if (!s) return; editingStaffId = s.id; $("staffOwner").value = s.ownerId || "own"; $("staffName").value = s.name || ""; $("staffRole").value = s.role || ""; $("staffPhone").value = s.phone || ""; $("staffAddress").value = s.address || ""; $("staffRate").value = s.rate || 0; $("staffFormTitle").textContent = "Edit Staff: " + s.name; $("staffSubmitBtn").textContent = "Update Staff"; $("staffEditBanner").classList.add("show"); switchTab("staff"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        else if (ds.delStaff) { state.staff = state.staff.filter((s) => s.id !== ds.delStaff); state.payments = state.payments.filter((p) => p.staffId !== ds.delStaff); Object.keys(state.attendance).forEach((k) => { if (k.endsWith("_" + ds.delStaff)) delete state.attendance[k]; }); saveState(); renderAll(); toast("Staff deleted."); }
+        else if (ds.printStaff) { printLabourStatement(ds.printStaff); }
+        else if (ds.editSup) { const sup = state.suppliers.find((x) => x.id === ds.editSup); if (!sup) return; editingSupId = sup.id; $("supName").value = sup.name || ""; $("supItem").value = sup.item || ""; $("supRate").value = sup.defaultRate || 0; $("supPhone").value = sup.phone || ""; $("supAddress").value = sup.address || ""; $("supFormTitle").textContent = "Edit Supplier: " + sup.name; $("supSubmitBtn").textContent = "Update Supplier"; $("supEditBanner").classList.add("show"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        else if (ds.printSup) { printSupplierLedger(ds.printSup); }
+        else if (ds.delSupplier) { state.suppliers = state.suppliers.filter((s) => s.id !== ds.delSupplier); state.staff.forEach((s) => { if (s.ownerId === ds.delSupplier) s.ownerId = "own"; }); saveState(); renderAll(); toast("Supplier deleted."); }
+        else if (ds.editPay) { const p = state.payments.find((x) => x.id === ds.editPay); if (!p) return; editingPayId = p.id; $("payDate").value = p.date || todayStr; $("payOwnerFilter").value = "all"; populateStaffSelect("payStaff", "all"); $("payStaff").value = p.staffId; $("payAmount").value = p.amount; $("payNote").value = p.note || ""; $("payFormTitle").textContent = "Edit Payment"; $("paySubmitBtn").textContent = "Update Payment"; $("payEditBanner").classList.add("show"); switchTab("payments"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        else if (ds.delPay) { state.payments = state.payments.filter((p) => p.id !== ds.delPay); saveState(); renderAll(); toast("Payment deleted."); }
+        else if (ds.delItem !== undefined) { draftItems.splice(Number(ds.delItem), 1); renderInvoicePreview(); }
+        else if (ds.toggleGst) { const inv = state.invoices.find((x) => x.id === ds.toggleGst); if (!inv) return; if (inv.gstStatus === "filed") { inv.gstStatus = "pending"; inv.gstFiledDate = ""; toast("GST marked Pending."); } else { inv.gstStatus = "filed"; inv.gstFiledDate = todayStr; toast("GST marked Filed!"); } saveState(); renderAll(); }
+        else if (ds.printInv) { const inv = state.invoices.find((x) => x.id === ds.printInv); if (inv) printInvoiceData(inv); else toast("Invoice not found."); }
+        else if (ds.editInv) { const inv = state.invoices.find((x) => x.id === ds.editInv); if (!inv) return; editingInvId = inv.id; $("invNo").value = inv.no || ""; $("invDate").value = inv.date || todayStr; $("invParty").value = inv.party || ""; $("invProject").value = inv.project || ""; $("invGstPct").value = inv.gstPct || 0; $("invTdsPct").value = inv.tdsPct || 0; $("invRetPct").value = inv.retPct || 0; $("invGstStatus").value = inv.gstStatus || "pending"; draftItems = (inv.items || []).map((x) => ({ ...x })); $("invFormTitle").textContent = "Edit Invoice: " + inv.no; $("saveInvoiceBtn").textContent = "Update Invoice"; $("invEditBanner").classList.add("show"); switchTab("invoice"); renderInvoicePreview(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+        else if (ds.delInvoice) { state.invoices = state.invoices.filter((x) => x.id !== ds.delInvoice); saveState(); renderAll(); toast("Invoice deleted."); }
+        else if (ds.delStock) { state.stockItems = state.stockItems.filter((x) => x.id !== ds.delStock); state.dispatches = state.dispatches.filter((d) => d.itemId !== ds.delStock); saveState(); renderAll(); toast("Stock item deleted."); }
+        else if (ds.delDispatch) { state.dispatches = state.dispatches.filter((d) => d.id !== ds.delDispatch); saveState(); renderAll(); toast("Dispatch deleted."); }
+        else if (ds.sidebarReset) { delete state.sidebarPhotos[ds.sidebarReset]; saveState(); renderSidebarPhotos(); toast("Reset to default portrait."); }
+        else if (ds.mark !== undefined) { if (ds.val) state.attendance[ds.mark] = ds.val; else delete state.attendance[ds.mark]; saveState(); renderAll(); }
+        else if (ds.cycle || ds.cycleSheet) { const k = ds.cycle || ds.cycleSheet; const nv = nextStatus(state.attendance[k] || ""); if (nv) state.attendance[k] = nv; else delete state.attendance[k]; saveState(); renderAll(); }
+        else if (btn.id === "printMonthlySheetBtn") { printMonthlySheet(); }
+        else if (btn.id === "fillMonthPBtn") {
+          const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
+          const parts = (($("attDate") && $("attDate").value) || todayStr).split("-");
+          const year = Number(parts[0]), month = Number(parts[1]), dim = new Date(year, month, 0).getDate();
+          let count = 0;
+          list.forEach((s) => {
+            for (let d = 1; d <= dim; d++) {
+              const dow = new Date(year, month - 1, d).getDay();
+              const k = year + "-" + String(month).padStart(2, "0") + "-" + String(d).padStart(2, "0") + "_" + s.id;
+              if (dow !== 0 && !state.attendance[k]) { state.attendance[k] = "P"; count++; }
+            }
+          });
+          saveState(); renderAll(); toast("Filled " + count + " unmarked Mon-Sat cells as P!");
+        }
+      });
+
+      if ($("payDate")) $("payDate").value = todayStr;
+      if ($("invDate")) $("invDate").value = todayStr;
+      if ($("dspDate")) $("dspDate").value = todayStr;
+      if ($("attDate")) $("attDate").value = todayStr;
+      if ($("invNo")) $("invNo").value = "INV-" + (state.invoices.length + 1);
+      renderAll();
+    });
+  </script>
+</body>
+</html>

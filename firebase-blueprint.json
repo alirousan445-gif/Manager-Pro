@@ -1,0 +1,177 @@
+{
+  "entities": {
+    "CompanyProfile": {
+      "title": "CompanyProfile",
+      "description": "Company metadata and display/voice preferences owned by a single authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "companyName": { "type": "string", "description": "Display name of the business." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "address": { "type": "string", "description": "Business address." },
+        "pcModeEnabled": { "type": "boolean", "description": "Compact desktop-density table toggle." },
+        "voiceEnabled": { "type": "boolean", "description": "Enable Bengali TTS payment announcements." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "companyName", "pcModeEnabled", "voiceEnabled", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Own staff member or labour assigned under a supplier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "ownerId": { "type": "string", "description": "'own' or supplier document ID." },
+        "name": { "type": "string", "description": "Full name." },
+        "role": { "type": "string", "description": "Work role." },
+        "phone": { "type": "string", "description": "Mobile number." },
+        "address": { "type": "string", "description": "Residential address." },
+        "rate": { "type": "number", "description": "Daily rate in INR (0 uses supplier default)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "ownerId", "name", "rate", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Labour contractor or material supplier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "name": { "type": "string", "description": "Supplier name." },
+        "item": { "type": "string", "description": "Supply or work category." },
+        "defaultRate": { "type": "number", "description": "Default daily wage rate in INR." },
+        "phone": { "type": "string", "description": "Contact phone number." },
+        "address": { "type": "string", "description": "Supplier address." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "defaultRate", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Wage or advance payment issued to a staff member.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "date": { "type": "string", "description": "Payment date YYYY-MM-DD." },
+        "staffId": { "type": "string", "description": "Staff document ID." },
+        "staffName": { "type": "string", "description": "Denormalized staff name." },
+        "ownerId": { "type": "string", "description": "'own' or supplier ID." },
+        "amount": { "type": "number", "description": "Payment amount in INR (> 0)." },
+        "note": { "type": "string", "description": "Payment memo." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "date", "staffId", "staffName", "ownerId", "amount", "createdAt", "updatedAt"]
+    },
+    "InvoiceRecord": {
+      "title": "InvoiceRecord",
+      "description": "Tax invoice with line items, GST, TDS, retention, and GST filing status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "no": { "type": "string", "description": "Invoice number." },
+        "date": { "type": "string", "description": "Invoice date YYYY-MM-DD." },
+        "party": { "type": "string", "description": "Client or party name." },
+        "project": { "type": "string", "description": "Project name." },
+        "items": { "type": "array", "description": "Bounded list of up to 50 line item maps." },
+        "gstPct": { "type": "number", "description": "GST percentage." },
+        "tdsPct": { "type": "number", "description": "TDS percentage." },
+        "retPct": { "type": "number", "description": "Retention percentage." },
+        "subtotal": { "type": "number", "description": "Pre-tax subtotal." },
+        "gstAmount": { "type": "number", "description": "Computed GST amount." },
+        "tdsAmount": { "type": "number", "description": "Computed TDS deduction." },
+        "retentionAmount": { "type": "number", "description": "Computed retention deduction." },
+        "netTotal": { "type": "number", "description": "Net payable total." },
+        "gstStatus": { "type": "string", "enum": ["pending", "filed"], "description": "GST filing status." },
+        "gstFiledDate": { "type": "string", "description": "Date filed YYYY-MM-DD or empty." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "no", "date", "party", "items", "gstPct", "tdsPct", "retPct", "subtotal", "gstAmount", "tdsAmount", "retentionAmount", "netTotal", "gstStatus", "createdAt", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "StockItem",
+      "description": "Inventory item stored at a main location.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "name": { "type": "string", "description": "Item name." },
+        "unit": { "type": "string", "description": "Unit of measure." },
+        "qty": { "type": "number", "description": "Opening quantity." },
+        "mainLoc": { "type": "string", "description": "Main store location." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "unit", "qty", "mainLoc", "createdAt", "updatedAt"]
+    },
+    "StockDispatch": {
+      "title": "StockDispatch",
+      "description": "Stock dispatch movement from main store to site.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "date": { "type": "string", "description": "Dispatch date YYYY-MM-DD." },
+        "itemId": { "type": "string", "description": "Stock item document ID." },
+        "itemName": { "type": "string", "description": "Denormalized stock item name." },
+        "qty": { "type": "number", "description": "Dispatched quantity (> 0)." },
+        "fromLoc": { "type": "string", "description": "Origin location." },
+        "toLoc": { "type": "string", "description": "Destination site." },
+        "project": { "type": "string", "description": "Project name." },
+        "note": { "type": "string", "description": "Receiver or vehicle note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "date", "itemId", "itemName", "qty", "fromLoc", "toLoc", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance status for a staff member keyed by YYYY-MM-DD_staffId.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "date": { "type": "string", "description": "Date YYYY-MM-DD." },
+        "staffId": { "type": "string", "description": "Staff document ID." },
+        "status": { "type": "string", "enum": ["P", "A", "L", "HD", "H", "C"], "description": "Attendance status code." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "date", "staffId", "status", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/CompanyProfile" },
+      "description": "Company details and app preferences isolated per user."
+    },
+    "/users/{userId}/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff and supplier labour roster."
+    },
+    "/users/{userId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Suppliers and default labour rates."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Payments and advances made to staff."
+    },
+    "/users/{userId}/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/InvoiceRecord" },
+      "description": "Saved tax invoices with GST/TDS/retention."
+    },
+    "/users/{userId}/stockItems/{itemId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "Main store inventory items."
+    },
+    "/users/{userId}/dispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/StockDispatch" },
+      "description": "Dispatches from main store to sites."
+    },
+    "/users/{userId}/attendance/{attKey}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Daily attendance status entries."
+    }
+  }
+}
