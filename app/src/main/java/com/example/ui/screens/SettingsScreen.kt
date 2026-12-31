@@ -29,20 +29,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,21 +68,33 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.auth.signOutUser
 import com.example.ui.components.SectionCard
 import com.example.ui.components.TypedConfirmDialog
+import com.example.ui.theme.AmberContainer
+import com.example.ui.theme.AmberOnContainer
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.EmeraldContainer
+import com.example.ui.theme.EmeraldOnContainer
+import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.IndigoDeep
 import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.PinkAccent
 import com.example.ui.theme.RoseError
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.VioletAccent
+import com.example.util.BackupExportHelper
 import com.example.util.Formatters
 import com.example.viewmodel.BusinessUiData
 import com.example.viewmodel.BusinessViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -85,6 +102,8 @@ fun SettingsScreen(
     data: BusinessUiData,
     viewModel: BusinessViewModel,
     logoVersion: Int,
+    defaultUserEmail: String = "",
+    onBackupStatusChanged: () -> Unit = {},
     onSignedOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -101,6 +120,21 @@ fun SettingsScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showEditCompanyConfirm by remember { mutableStateOf(false) }
     var manualJson by remember { mutableStateOf("") }
+
+    var backupEmail by remember(context, defaultUserEmail) {
+        mutableStateOf(BackupExportHelper.getBackupEmail(context, defaultUserEmail))
+    }
+    var dailyReminderOn by remember(context) {
+        mutableStateOf(BackupExportHelper.isDailyReminderEnabled(context))
+    }
+    var lastBackupDate by remember(context) {
+        mutableStateOf(BackupExportHelper.getLastBackupDate(context))
+    }
+    var lastBackupFormat by remember(context) {
+        mutableStateOf(BackupExportHelper.getLastBackupFormat(context))
+    }
+    var isGeneratingBackup by remember { mutableStateOf(false) }
+    val today = remember { Formatters.todayIso() }
 
     LaunchedEffect(data.profile) {
         companyName = data.profile.companyName
@@ -160,6 +194,109 @@ fun SettingsScreen(
                 if (!text.isNullOrBlank()) viewModel.importBackupJson(text)
             }.onFailure {
                 Toast.makeText(context, "Import failed: ${it.localizedMessage}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // SAF Excel (.CSV) Save
+    val saveExcelLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                isGeneratingBackup = true
+                runCatching {
+                    val csv = withContext(Dispatchers.Default) { BackupExportHelper.buildExcelCsv(data) }
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(csv.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    BackupExportHelper.markBackupSentToday(context, "Excel")
+                    lastBackupDate = Formatters.todayIso()
+                    lastBackupFormat = "Excel"
+                    onBackupStatusChanged()
+                    Toast.makeText(context, "Excel (.csv) backup saved!", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "Excel save failed: ${it.localizedMessage}", Toast.LENGTH_SHORT).show()
+                }
+                isGeneratingBackup = false
+            }
+        }
+    }
+
+    // SAF PDF Save
+    val savePdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                isGeneratingBackup = true
+                runCatching {
+                    val pdfFile = withContext(Dispatchers.IO) { BackupExportHelper.generatePdfFile(context, data) }
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            pdfFile.inputStream().use { input -> input.copyTo(out) }
+                        }
+                    }
+                    BackupExportHelper.markBackupSentToday(context, "PDF")
+                    lastBackupDate = Formatters.todayIso()
+                    lastBackupFormat = "PDF"
+                    onBackupStatusChanged()
+                    Toast.makeText(context, "PDF backup saved!", Toast.LENGTH_SHORT).show()
+                }.onFailure {
+                    Toast.makeText(context, "PDF save failed: ${it.localizedMessage}", Toast.LENGTH_SHORT).show()
+                }
+                isGeneratingBackup = false
+            }
+        }
+    }
+
+    fun triggerEmailBackup(includeExcel: Boolean, includePdf: Boolean) {
+        val targetEmail = backupEmail.trim()
+        if (targetEmail.isNotEmpty() && !BackupExportHelper.isValidEmail(targetEmail)) {
+            Toast.makeText(context, "Please enter a valid email address.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (targetEmail.isNotEmpty()) {
+            BackupExportHelper.setBackupEmail(context, targetEmail)
+        }
+        scope.launch {
+            isGeneratingBackup = true
+            try {
+                val formatLabel = when {
+                    includeExcel && includePdf -> "Excel + PDF"
+                    includeExcel -> "Excel"
+                    else -> "PDF"
+                }
+                val subject = "${data.profile.companyName} Daily Backup ($formatLabel) - $today"
+                val body = BackupExportHelper.buildEmailBody(data, formatLabel)
+                val opened = withContext(Dispatchers.IO) {
+                    val files = mutableListOf<Pair<File, String>>()
+                    if (includeExcel) {
+                        files.add(BackupExportHelper.generateExcelFile(context, data) to "text/csv")
+                    }
+                    if (includePdf) {
+                        files.add(BackupExportHelper.generatePdfFile(context, data) to "application/pdf")
+                    }
+                    withContext(Dispatchers.Main) {
+                        if (files.size == 1) {
+                            BackupExportHelper.emailSingleBackup(
+                                context, files.first().first, files.first().second, targetEmail, subject, body
+                            )
+                        } else {
+                            BackupExportHelper.emailMultipleBackups(
+                                context, files, targetEmail, subject, body
+                            )
+                        }
+                    }
+                }
+                if (opened) {
+                    BackupExportHelper.markBackupSentToday(context, formatLabel)
+                    lastBackupDate = today
+                    lastBackupFormat = formatLabel
+                    onBackupStatusChanged()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Backup failed: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            } finally {
+                isGeneratingBackup = false
             }
         }
     }
@@ -339,6 +476,161 @@ fun SettingsScreen(
                     ) {
                         Text("Save Company Details")
                     }
+                }
+            }
+        }
+
+        item {
+            val sentToday = lastBackupDate == today
+            SectionCard(
+                title = "Excel, PDF & Daily Email Backup",
+                icon = Icons.Default.Email,
+                badgeColors = listOf(EmeraldSuccess, TealAccent),
+                trailing = {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (sentToday) EmeraldContainer else AmberContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (sentToday) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = EmeraldOnContainer,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Text(
+                                text = if (sentToday) "Sent Today" else "Pending Today",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (sentToday) EmeraldOnContainer else AmberOnContainer
+                            )
+                        }
+                    }
+                }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = backupEmail,
+                        onValueChange = {
+                            backupEmail = it
+                            if (BackupExportHelper.isValidEmail(it)) {
+                                BackupExportHelper.setBackupEmail(context, it)
+                            }
+                        },
+                        label = { Text("Backup Mail ID") },
+                        placeholder = { Text("e.g. yourname@gmail.com") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("backup_email_input")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Daily Backup Reminder", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (lastBackupDate.isNotBlank())
+                                    "Last backup: $lastBackupDate${lastBackupFormat.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
+                                else "No Excel/PDF backup sent yet",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = dailyReminderOn,
+                            onCheckedChange = { enabled ->
+                                dailyReminderOn = enabled
+                                BackupExportHelper.setDailyReminderEnabled(context, enabled)
+                                onBackupStatusChanged()
+                            },
+                            modifier = Modifier.testTag("daily_backup_reminder_switch")
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { triggerEmailBackup(includeExcel = true, includePdf = false) },
+                            enabled = !isGeneratingBackup,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("email_excel_backup_button")
+                        ) {
+                            Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Mail Excel", maxLines = 1)
+                        }
+                        Button(
+                            onClick = { triggerEmailBackup(includeExcel = false, includePdf = true) },
+                            enabled = !isGeneratingBackup,
+                            colors = ButtonDefaults.buttonColors(containerColor = RoseError),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("email_pdf_backup_button")
+                        ) {
+                            Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Mail PDF", maxLines = 1)
+                        }
+                    }
+
+                    Button(
+                        onClick = { triggerEmailBackup(includeExcel = true, includePdf = true) },
+                        enabled = !isGeneratingBackup,
+                        colors = ButtonDefaults.buttonColors(containerColor = IndigoPrimary),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("email_both_backup_button")
+                    ) {
+                        if (isGeneratingBackup) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Preparing Backup...")
+                        } else {
+                            Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Email Both (Excel + PDF)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { saveExcelLauncher.launch("BusinessManager-Backup-$today.csv") },
+                            enabled = !isGeneratingBackup,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("save_excel_backup_button")
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save Excel", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { savePdfLauncher.launch("BusinessManager-Backup-$today.pdf") },
+                            enabled = !isGeneratingBackup,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("save_pdf_backup_button")
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Save PDF", maxLines = 1)
+                        }
+                    }
+
+                    Text(
+                        "Note: App background-e password chara silent mail pathate pare na. Daily Reminder ON rakhle protidin ek tap-ei Gmail/Email app-e Mail ID ar Excel/PDF file ready hoye open hobe.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

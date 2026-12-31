@@ -178,6 +178,7 @@ private fun AppRoot() {
             BusinessManagerShell(
                 currentUserId = user.uid,
                 currentUserName = user.displayName ?: user.email?.substringBefore("@").orEmpty(),
+                currentUserEmail = user.email.orEmpty(),
                 onSignedOut = { currentUser = null }
             )
         }
@@ -189,6 +190,7 @@ private fun AppRoot() {
 private fun BusinessManagerShell(
     currentUserId: String,
     currentUserName: String,
+    currentUserEmail: String,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -212,6 +214,7 @@ private fun BusinessManagerShell(
 
     var activeTab by remember { mutableStateOf(AppTab.Dashboard) }
     var payTargetStaffId by remember { mutableStateOf("") }
+    var backupStatusVersion by remember { mutableStateOf(0) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -285,6 +288,8 @@ private fun BusinessManagerShell(
                         when (activeTab) {
                             AppTab.Dashboard -> DashboardScreen(
                                 data = data,
+                                backupStatusVersion = backupStatusVersion,
+                                onOpenBackupSettings = { activeTab = AppTab.Settings },
                                 onPayStaff = { st ->
                                     payTargetStaffId = st.id
                                     activeTab = AppTab.Payments
@@ -321,7 +326,14 @@ private fun BusinessManagerShell(
                                     activeTab = AppTab.Payments
                                 }
                             )
-                            AppTab.Settings -> SettingsScreen(data, viewModel, logoVersion, onSignedOut)
+                            AppTab.Settings -> SettingsScreen(
+                                data = data,
+                                viewModel = viewModel,
+                                logoVersion = logoVersion,
+                                defaultUserEmail = currentUserEmail,
+                                onBackupStatusChanged = { backupStatusVersion += 1 },
+                                onSignedOut = onSignedOut
+                            )
                         }
                     }
                 }

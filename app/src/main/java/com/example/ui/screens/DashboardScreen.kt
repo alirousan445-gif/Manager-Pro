@@ -18,18 +18,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +64,8 @@ import com.example.ui.components.SummaryMetricBox
 import com.example.ui.components.SupplierDirectoryDialog
 import com.example.ui.components.SupplierProfileDialog
 import com.example.ui.theme.AmberBright
+import com.example.ui.theme.AmberContainer
+import com.example.ui.theme.AmberOnContainer
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.EmeraldBright
@@ -78,6 +85,7 @@ import com.example.ui.theme.SlateMuted
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TealBright
 import com.example.ui.theme.VioletAccent
+import com.example.util.BackupExportHelper
 import com.example.util.Formatters
 import com.example.util.PrintHelper
 import com.example.viewmodel.BusinessUiData
@@ -86,6 +94,8 @@ import com.example.viewmodel.BusinessUiData
 fun DashboardScreen(
     data: BusinessUiData,
     modifier: Modifier = Modifier,
+    backupStatusVersion: Int = 0,
+    onOpenBackupSettings: (() -> Unit)? = null,
     onPayStaff: ((StaffMember) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -94,7 +104,11 @@ fun DashboardScreen(
     var showSupplierDirectory by remember { mutableStateOf(false) }
     var selectedStaff by remember { mutableStateOf<StaffMember?>(null) }
     var selectedSupplier by remember { mutableStateOf<Supplier?>(null) }
+    var backupBannerDismissed by remember { mutableStateOf(false) }
     val today = remember { Formatters.todayIso() }
+    val isDailyBackupPending = remember(context, backupStatusVersion, today) {
+        BackupExportHelper.isDailyBackupPending(context)
+    }
     val metricsMap = remember(data.staff, data.suppliers, data.payments, data.attendance) { data.staffMetricsMap() }
     val projSummaries = remember(data.invoices) { data.projectTaxSummaries() }
     val supSummaries = remember(data.suppliers, data.staff, metricsMap) { data.supplierSummaries(metricsMap) }
@@ -194,6 +208,58 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Daily Excel / PDF Email Backup reminder banner
+        if (isDailyBackupPending && !backupBannerDismissed && onOpenBackupSettings != null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = AmberContainer,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AmberWarning.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().testTag("daily_backup_banner")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.MarkEmailUnread,
+                            contentDescription = "Daily backup reminder",
+                            tint = AmberWarning,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Daily Backup Pending",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = AmberOnContainer
+                            )
+                            Text(
+                                "Send today's Excel / PDF report to your email.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AmberOnContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        Button(
+                            onClick = onOpenBackupSettings,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("banner_send_backup_button")
+                        ) {
+                            Text("Backup", style = MaterialTheme.typography.labelLarge)
+                        }
+                        IconButton(
+                            onClick = { backupBannerDismissed = true },
+                            modifier = Modifier.testTag("banner_dismiss_backup_button")
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss reminder", tint = AmberOnContainer)
+                        }
+                    }
+                }
+            }
+        }
+
         // Header toolbar
         item {
             SectionCard(
