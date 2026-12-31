@@ -824,7 +824,11 @@
   <script>
     document.addEventListener("DOMContentLoaded", () => {
       const STORAGE_KEY = "business_manager_v4";
-      const todayStr = new Date().toISOString().slice(0, 10);
+      function getLocalTodayStr() {
+        const d = new Date();
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+      const todayStr = getLocalTodayStr();
 
       const ICONS = {
         dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
@@ -893,7 +897,83 @@
       let lastSpokenPhrase = "", qrStream = null;
 
       function $(id) { return document.getElementById(id); }
-      function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+      function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+      function safeImgSrc(src) {
+        const s = String(src || "").trim();
+        return (s.startsWith("data:image/") || s.startsWith("https://") || s.startsWith("http://")) ? esc(s) : "";
+      }
+      function safeHttpUrl(url) {
+        try {
+          const parsed = new URL(url);
+          return (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.href : "";
+        } catch (e) { return ""; }
+      }
+      function nextInvoiceNo() {
+        let maxNum = 0;
+        state.invoices.forEach((inv) => {
+          const m = String(inv.no || "").match(/^INV-(\d+)$/i);
+          if (m) maxNum = Math.max(maxNum, Number(m[1]));
+        });
+        return "INV-" + (maxNum + 1);
+      }
+      function mergeImportedState(raw) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid backup object.");
+        const comp = raw.company && typeof raw.company === "object" && !Array.isArray(raw.company) ? raw.company : {};
+        state = {
+          company: {
+            name: typeof comp.name === "string" && comp.name.trim() ? comp.name.trim() : state.company.name || "My Company",
+            phone: typeof comp.phone === "string" ? comp.phone : "",
+            address: typeof comp.address === "string" ? comp.address : "",
+            logo: typeof comp.logo === "string" ? comp.logo : "",
+            ownerPhoto: typeof comp.ownerPhoto === "string" ? comp.ownerPhoto : ""
+          },
+          staff: Array.isArray(raw.staff) ? raw.staff : state.staff,
+          suppliers: Array.isArray(raw.suppliers) ? raw.suppliers : state.suppliers,
+          payments: Array.isArray(raw.payments) ? raw.payments : state.payments,
+          invoices: Array.isArray(raw.invoices) ? raw.invoices : state.invoices,
+          attendance: raw.attendance && typeof raw.attendance === "object" && !Array.isArray(raw.attendance) ? raw.attendance : state.attendance,
+          stockItems: Array.isArray(raw.stockItems) ? raw.stockItems : state.stockItems,
+          dispatches: Array.isArray(raw.dispatches) ? raw.dispatches : state.dispatches,
+          sidebarPhotos: raw.sidebarPhotos && typeof raw.sidebarPhotos === "object" && !Array.isArray(raw.sidebarPhotos) ? raw.sidebarPhotos : state.sidebarPhotos
+        };
+      }
+      function readImageAsDataUrl(file, maxDim = 256) {
+        return new Promise((resolve) => {
+          if (!file) return resolve(null);
+          const r = new FileReader();
+          r.onerror = () => resolve(null);
+          r.onload = () => {
+            const img = new Image();
+            img.onerror = () => resolve(r.result);
+            img.onload = () => {
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                const ratio = Math.min(maxDim / w, maxDim / h);
+                w = Math.max(1, Math.round(w * ratio));
+                h = Math.max(1, Math.round(h * ratio));
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = w; canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) return resolve(r.result);
+              ctx.drawImage(img, 0, 0, w, h);
+              try { resolve(canvas.toDataURL("image/jpeg", 0.8)); }
+              catch (e) { resolve(r.result); }
+            };
+            img.src = r.result;
+          };
+          r.readAsDataURL(file);
+        });
+      }
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          return true;
+        } catch (e) {
+          toast("Storage full! Remove large photos or export backup.");
+          return false;
+        }
+      }
       function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
       function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
       function money(n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -915,7 +995,18 @@
       }
 
       const BN_ONES = ["", "এক", "দুই", "তিন", "চার", "পাঁচ", "ছয়", "সাত", "আট", "নয়", "দশ", "এগারো", "বারো", "তেরো", "চোদ্দো", "পনেরো", "ষোলো", "সতেরো", "আঠারো", "উনিশ", "বিশ", "একুশ", "বাইশ", "তেইশ", "চব্বিশ", "পঁচিশ", "ছাব্বিশ", "সাতাশ", "আটাশ", "ঊনত্রিশ", "ত্রিশ", "একত্রিশ", "বত্রিশ", "তেত্রিশ", "চৌত্রিশ", "পঁয়ত্রিশ", "ছত্রিশ", "সাঁইত্রিশ", "আটত্রিশ", "ঊনচল্লিশ", "চল্লিশ", "একচল্লিশ", "বিয়াল্লিশ", "তেতাল্লিশ", "চুয়াল্লিশ", "পঁয়তাল্লিশ", "ছেচল্লিশ", "সাতচল্লিশ", "আটচল্লিশ", "ঊনপঞ্চাশ", "পঞ্চাশ", "একান্ন", "বায়ান্ন", "তিপ্পান্ন", "চুয়ান্ন", "পঞ্চান্ন", "ছাপ্পান্ন", "সাতান্ন", "আটান্ন", "ঊনষাট", "ষাট", "একষট্টি", "বাষট্টি", "তেষট্টি", "চৌষট্টি", "পঁয়ষট্টি", "ছেষট্টি", "সাতষট্টি", "আটষট্টি", "ঊনসত্তর", "সত্তর", "একাত্তর", "বাহাত্তর", "তিয়াত্তর", "চুয়াত্তর", "পঁচাত্তর", "ছিয়াত্তর", "সাতাত্তর", "আটাত্তর", "ঊনআশি", "আশি", "একাশি", "বিরাশি", "তিরাশি", "চুরাশি", "পঁচাশি", "ছিয়াশি", "সাতাশি", "আটাশি", "ঊননব্বই", "নব্বই", "একানব্বই", "বিরানব্বই", "তিরানব্বই", "চুরানব্বই", "পঁচানব্বই", "ছিয়ানব্বই", "সাতানব্বই", "আটানব্বই", "নিরানব্বই"];
-      const RM_ONES = ["", "Ek", "Dui", "Tin", "Char", "Pach", "Chhoy", "Saat", "Aat", "Noy", "Dosh", "Egaro", "Baro", "Tero", "Choddo", "Ponero", "Sholo", "Sotero", "Atharo", "Unish", "Bish"];
+      const RM_ONES = [
+        "", "Ek", "Dui", "Tin", "Char", "Pach", "Chhoy", "Saat", "Aat", "Noy", "Dosh",
+        "Egaro", "Baro", "Tero", "Choddo", "Ponero", "Sholo", "Sotero", "Atharo", "Unish", "Bish",
+        "Ekush", "Baish", "Teish", "Chobbish", "Pochish", "Chhabbish", "Satash", "Atash", "Unotrish", "Trish",
+        "Ektrish", "Botrish", "Tetrish", "Choutrish", "Poytrish", "Chhotrish", "Saitrish", "At-trish", "Unochollish", "Chollish",
+        "Ekchollish", "Biyallish", "Tetallish", "Chuyallish", "Poytallish", "Chhechollish", "Satchollish", "Atchollish", "Unoponchash", "Ponchash",
+        "Ekanno", "Bayanno", "Tippanno", "Chuyanno", "Ponchanno", "Chhappanno", "Satanno", "Atanno", "Unoshat", "Shat",
+        "Ekshotti", "Bashotti", "Teshotti", "Choushotti", "Poyshotti", "Chheshotti", "Satshotti", "Atshotti", "Unoshottor", "Shottor",
+        "Ekattor", "Bahattor", "Tiyattor", "Chuyattor", "Pochattor", "Chhiyattor", "Satattor", "Atattor", "Unoashi", "Ashi",
+        "Ekashi", "Birashi", "Tirashi", "Churashi", "Pochashi", "Chhiyashi", "Satashi", "Atashi", "Unonobboi", "Nobboi",
+        "Ekanobboi", "Biranobboi", "Tiranobboi", "Churanobboi", "Pochanobboi", "Chhiyanobboi", "Satanobboi", "Atanobboi", "Niranobboi"
+      ];
 
       function numberToBengaliWords(num) {
         let n = Math.floor(Math.abs(Number(num) || 0));
@@ -925,10 +1016,13 @@
         const lakh = Math.floor(n / 100000); n %= 100000;
         const thousand = Math.floor(n / 1000); n %= 1000;
         const hundred = Math.floor(n / 100); n %= 100;
-        if (crore) { bn.push((BN_ONES[crore] || crore) + " কোটি"); rm.push((RM_ONES[crore] || crore) + " koti"); }
-        if (lakh) { bn.push((BN_ONES[lakh] || lakh) + " লক্ষ"); rm.push((RM_ONES[lakh] || lakh) + " lakh"); }
-        if (thousand) { bn.push((BN_ONES[thousand] || thousand) + " হাজার"); rm.push((RM_ONES[thousand] || thousand) + " hazar"); }
-        if (hundred) { bn.push((BN_ONES[hundred] || hundred) + " শত"); rm.push((RM_ONES[hundred] || hundred) + " sho"); }
+        if (crore) {
+          const cw = crore < 100 ? { bn: BN_ONES[crore], rm: RM_ONES[crore] } : numberToBengaliWords(crore);
+          bn.push(cw.bn + " কোটি"); rm.push(cw.rm + " koti");
+        }
+        if (lakh) { bn.push(BN_ONES[lakh] + " লক্ষ"); rm.push(RM_ONES[lakh] + " lakh"); }
+        if (thousand) { bn.push(BN_ONES[thousand] + " হাজার"); rm.push(RM_ONES[thousand] + " hazar"); }
+        if (hundred) { bn.push(BN_ONES[hundred] + " শত"); rm.push(RM_ONES[hundred] + " sho"); }
         if (n) { bn.push(BN_ONES[n] || String(n)); rm.push(RM_ONES[n] || String(n)); }
         return { bn: bn.join(" "), rm: rm.join(" ") };
       }
@@ -946,8 +1040,15 @@
       }
 
       function triggerPaymentAnimation(recipientName, isSup, amount) {
-        const w = numberToBengaliWords(amount);
-        const phraseBn = w.bn + " টাকা দিলাম", phraseRm = w.rm + " taka dilam";
+        const totalPaise = Math.round(Math.abs(Number(amount) || 0) * 100);
+        const rupees = Math.floor(totalPaise / 100), paise = totalPaise % 100;
+        const w = numberToBengaliWords(rupees);
+        let phraseBn = w.bn + " টাকা দিলাম", phraseRm = w.rm + " taka dilam";
+        if (paise > 0) {
+          const pw = numberToBengaliWords(paise);
+          phraseBn = w.bn + " টাকা " + pw.bn + " পয়সা দিলাম";
+          phraseRm = w.rm + " taka " + pw.rm + " poisha dilam";
+        }
         lastSpokenPhrase = phraseBn;
         if ($("animPayAmount")) $("animPayAmount").textContent = money(amount);
         if ($("animRecipientWrap")) $("animRecipientWrap").innerHTML = empCellHtml(recipientName, isSup);
@@ -974,13 +1075,19 @@
       }
 
       function staffMetrics(staff) {
-        const suffix = "_" + staff.id;
         let days = 0;
-        Object.keys(state.attendance).forEach((k) => { if (k.endsWith(suffix) && state.attendance[k] === "P") days++; });
+        Object.keys(state.attendance).forEach((k) => {
+          const idx = k.indexOf("_");
+          if (idx <= 0 || k.slice(idx + 1) !== staff.id) return;
+          const st = state.attendance[k];
+          if (st === "P") days += 1;
+          else if (st === "HD") days += 0.5;
+        });
+        days = round2(days);
         const rate = effectiveStaffRate(staff);
-        const earned = days * rate;
-        const paid = state.payments.filter((p) => p.staffId === staff.id).reduce((sum, p) => sum + Number(p.amount || 0), 0);
-        return { days, rate, earned, paid, due: earned - paid };
+        const earned = round2(days * rate);
+        const paid = round2(state.payments.filter((p) => p.staffId === staff.id).reduce((sum, p) => sum + Number(p.amount || 0), 0));
+        return { days, rate, earned, paid, due: round2(earned - paid) };
       }
 
       function calcInvoiceTotals(items, gstPct, tdsPct, retPct) {
@@ -1016,8 +1123,10 @@
       }
 
       function logoHtml(company) {
-        const logoPart = company.logo ? '<img src="' + company.logo + '" alt="Logo" />' : '<div class="brand-placeholder">' + esc((company.name || "C").trim().charAt(0).toUpperCase() || "C") + "</div>";
-        const ownerPart = company.ownerPhoto ? '<span class="brand-owner-badge" title="Owner Photo"><img src="' + company.ownerPhoto + '" alt="Owner" /></span>' : '<span class="brand-owner-badge" title="Brand Badge">' + ICONS.company + "</span>";
+        const logoUrl = safeImgSrc(company.logo);
+        const ownerUrl = safeImgSrc(company.ownerPhoto);
+        const logoPart = logoUrl ? '<img src="' + logoUrl + '" alt="Logo" />' : '<div class="brand-placeholder">' + esc((company.name || "C").trim().charAt(0).toUpperCase() || "C") + "</div>";
+        const ownerPart = ownerUrl ? '<span class="brand-owner-badge" title="Owner Photo"><img src="' + ownerUrl + '" alt="Owner" /></span>' : '<span class="brand-owner-badge" title="Brand Badge">' + ICONS.company + "</span>";
         return '<div class="brand-dual-frame">' + logoPart + ownerPart + "</div>";
       }
 
@@ -1027,15 +1136,20 @@
           const k = el.dataset.navPhoto;
           const tabMeta = SIDEBAR_TABS.find((t) => t.key === k || t.icon === k);
           const tabKey = tabMeta ? tabMeta.key : k;
-          const custom = map[tabKey];
+          const custom = safeImgSrc(map[tabKey]);
           el.innerHTML = custom ? '<img src="' + custom + '" alt="' + esc(tabKey) + '" />' : (PORTRAITS[tabKey] || PORTRAITS.dashboard);
         });
         const wrap = $("sidebarPhotoCustomizer"); if (!wrap) return;
         wrap.innerHTML = SIDEBAR_TABS.map((t) => {
-          const cur = map[t.key] || "";
+          const rawCur = map[t.key] || "";
+          const cur = safeImgSrc(rawCur);
           const thumb = cur ? '<img src="' + cur + '" alt="' + esc(t.label) + '" />' : (PORTRAITS[t.key] || PORTRAITS.dashboard);
-          const opts = '<option value="">Default Portrait</option>' + (state.company.logo ? '<option value="__LOGO__">Company Logo</option>' : "") + (state.company.ownerPhoto ? '<option value="__OWNER__">Owner Photo</option>' : "");
-          return '<div class="sidebar-custom-item"><div class="preview-thumb">' + thumb + '</div><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:12.5px;">' + esc(t.label) + '</div><select data-sidebar-pick="' + t.key + '" style="margin-top:4px;padding:4px 6px;font-size:11.5px;">' + opts + '</select><div class="btn-row" style="margin-top:5px;"><label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">Upload<input type="file" accept="image/*" data-sidebar-upload="' + t.key + '" style="display:none;" /></label>' + (cur ? '<button type="button" class="btn btn-danger btn-sm" data-sidebar-reset="' + t.key + '">Reset</button>' : "") + "</div></div></div>";
+          const isLogo = rawCur && state.company.logo && rawCur === state.company.logo;
+          const isOwner = rawCur && state.company.ownerPhoto && rawCur === state.company.ownerPhoto;
+          const opts = '<option value=""' + (!rawCur ? " selected" : "") + ">Default Portrait</option>" +
+            (state.company.logo ? '<option value="__LOGO__"' + (isLogo ? " selected" : "") + ">Company Logo</option>" : "") +
+            (state.company.ownerPhoto ? '<option value="__OWNER__"' + (isOwner ? " selected" : "") + ">Owner Photo</option>" : "");
+          return '<div class="sidebar-custom-item"><div class="preview-thumb">' + thumb + '</div><div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:12.5px;">' + esc(t.label) + '</div><select data-sidebar-pick="' + t.key + '" style="margin-top:4px;padding:4px 6px;font-size:11.5px;">' + opts + '</select><div class="btn-row" style="margin-top:5px;"><label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">Upload<input type="file" accept="image/*" data-sidebar-upload="' + t.key + '" style="display:none;" /></label>' + (rawCur ? '<button type="button" class="btn btn-danger btn-sm" data-sidebar-reset="' + t.key + '">Reset</button>' : "") + "</div></div></div>";
         }).join("");
       }
 
@@ -1139,7 +1253,8 @@
         const list = state.payments.filter((p) => {
           if (!q) return true;
           const st = state.staff.find((s) => s.id === p.staffId);
-          return ((st ? st.name : p.staffName || "") + " " + (p.note || "") + " " + p.date).toLowerCase().includes(q);
+          const grp = ownerName(st ? st.ownerId : p.ownerId);
+          return ((st ? st.name : p.staffName || "") + " " + grp + " " + (p.note || "") + " " + p.date + " " + p.amount).toLowerCase().includes(q);
         });
         tbody.innerHTML = list.length ? list.map((p) => {
           const st = state.staff.find((s) => s.id === p.staffId), isSup = (st ? st.ownerId : p.ownerId) !== "own";
@@ -1165,8 +1280,9 @@
         if ($("invTdsAmt")) $("invTdsAmt").textContent = "-" + money(t.tds); if ($("invRetAmt")) $("invRetAmt").textContent = "-" + money(t.ret);
         if ($("invGrandTotal")) $("invGrandTotal").textContent = money(t.net);
         if ($("savedInvoicesBody")) $("savedInvoicesBody").innerHTML = state.invoices.length ? state.invoices.map((inv) => {
-          const isFiled = inv.gstStatus === "filed", sub = inv.subtotal != null ? inv.subtotal : inv.total, net = inv.netTotal != null ? inv.netTotal : inv.total;
-          return "<tr><td>" + esc(inv.no) + "</td><td>" + esc(inv.date) + "</td><td>" + esc(inv.party) + "</td><td>" + esc(inv.project || "-") + '</td><td class="right">' + money(sub) + '</td><td class="right">' + money(inv.gstAmount || 0) + '</td><td class="right">' + money(inv.tdsAmount || 0) + '</td><td class="right">' + money(inv.retentionAmount || 0) + '</td><td class="right"><strong>' + money(net) + '</strong></td><td><button type="button" class="btn btn-sm ' + (isFiled ? "badge-filed" : "badge-pending") + '" data-toggle-gst="' + inv.id + '">' + (isFiled ? "✓ Filed" : "⚠ Pending") + '</button></td><td style="white-space:nowrap;"><button type="button" class="btn btn-print btn-sm" data-print-inv="' + inv.id + '">Print</button> <button type="button" class="btn btn-edit btn-sm" data-edit-inv="' + inv.id + '">Edit</button> <button type="button" class="btn btn-danger btn-sm" data-del-invoice="' + inv.id + '">Delete</button></td></tr>';
+          const isFiled = inv.gstStatus === "filed", sub = inv.subtotal != null ? inv.subtotal : inv.total || 0, net = inv.netTotal != null ? inv.netTotal : inv.total || 0;
+          const filedLbl = isFiled ? ("✓ Filed" + (inv.gstFiledDate ? " (" + esc(inv.gstFiledDate) + ")" : "")) : "⚠ Pending";
+          return "<tr><td>" + esc(inv.no) + "</td><td>" + esc(inv.date) + "</td><td>" + esc(inv.party) + "</td><td>" + esc(inv.project || "-") + '</td><td class="right">' + money(sub) + '</td><td class="right">' + money(inv.gstAmount || 0) + '</td><td class="right">' + money(inv.tdsAmount || 0) + '</td><td class="right">' + money(inv.retentionAmount || 0) + '</td><td class="right"><strong>' + money(net) + '</strong></td><td><button type="button" class="btn btn-sm ' + (isFiled ? "badge-filed" : "badge-pending") + '" data-toggle-gst="' + inv.id + '">' + filedLbl + '</button></td><td style="white-space:nowrap;"><button type="button" class="btn btn-print btn-sm" data-print-inv="' + inv.id + '">Print</button> <button type="button" class="btn btn-edit btn-sm" data-edit-inv="' + inv.id + '">Edit</button> <button type="button" class="btn btn-danger btn-sm" data-del-invoice="' + inv.id + '">Delete</button></td></tr>';
         }).join("") : '<tr><td colspan="11" class="muted">No saved invoices yet.</td></tr>';
       }
 
@@ -1174,12 +1290,13 @@
         const sel = $("dspItem");
         if (sel) { const prev = sel.value; sel.innerHTML = state.stockItems.length ? state.stockItems.map((it) => '<option value="' + it.id + '">' + esc(it.name) + " (" + esc(it.unit) + ")</option>").join("") : '<option value="">Add stock item first</option>'; if (state.stockItems.some((it) => it.id === prev)) sel.value = prev; }
         if ($("stockItemsBody")) $("stockItemsBody").innerHTML = state.stockItems.length ? state.stockItems.map((it) => {
-          const dispatched = state.dispatches.filter((d) => d.itemId === it.id).reduce((s, d) => s + Number(d.qty || 0), 0), bal = Number(it.qty || 0) - dispatched;
-          return "<tr><td><strong>" + esc(it.name) + "</strong></td><td>" + esc(it.unit) + "</td><td>" + esc(it.mainLoc) + '</td><td class="right">' + Number(it.qty) + '</td><td class="right">' + dispatched + '</td><td class="right ' + (bal <= 0 ? "due-pos" : "due-neg") + '">' + bal + '</td><td><button type="button" class="btn btn-danger btn-sm" data-del-stock="' + it.id + '">Delete</button></td></tr>';
+          const dispatched = round2(state.dispatches.filter((d) => d.itemId === it.id).reduce((s, d) => s + Number(d.qty || 0), 0));
+          const bal = round2(Number(it.qty || 0) - dispatched);
+          return "<tr><td><strong>" + esc(it.name) + "</strong></td><td>" + esc(it.unit) + "</td><td>" + esc(it.mainLoc) + '</td><td class="right">' + round2(it.qty) + '</td><td class="right">' + dispatched + '</td><td class="right ' + (bal <= 0 ? "due-pos" : "due-neg") + '">' + bal + '</td><td><button type="button" class="btn btn-danger btn-sm" data-del-stock="' + it.id + '">Delete</button></td></tr>';
         }).join("") : '<tr><td colspan="7" class="muted">No stock items added yet.</td></tr>';
         if ($("dispatchTableBody")) $("dispatchTableBody").innerHTML = state.dispatches.length ? state.dispatches.map((d) => {
           const it = state.stockItems.find((x) => x.id === d.itemId);
-          return "<tr><td>" + esc(d.date) + "</td><td><strong>" + esc(it ? it.name : d.itemName || "-") + "</strong></td><td>" + esc(d.fromLoc || "Main Store") + "</td><td>" + esc(d.toLoc) + "</td><td>" + esc(d.project || "-") + "</td><td>" + esc(d.note || "-") + '</td><td class="right"><strong>' + Number(d.qty) + " " + esc(it ? it.unit : "") + '</strong></td><td><button type="button" class="btn btn-danger btn-sm" data-del-dispatch="' + d.id + '">Delete</button></td></tr>';
+          return "<tr><td>" + esc(d.date) + "</td><td><strong>" + esc(it ? it.name : d.itemName || "-") + "</strong></td><td>" + esc(d.fromLoc || "Main Store") + "</td><td>" + esc(d.toLoc) + "</td><td>" + esc(d.project || "-") + "</td><td>" + esc(d.note || "-") + '</td><td class="right"><strong>' + round2(d.qty) + " " + esc(it ? it.unit : "") + '</strong></td><td><button type="button" class="btn btn-danger btn-sm" data-del-dispatch="' + d.id + '">Delete</button></td></tr>';
         }).join("") : '<tr><td colspan="8" class="muted">No stock dispatches recorded yet.</td></tr>';
       }
 
@@ -1187,16 +1304,23 @@
         if (code === "P") return '<span class="badge badge-P">Present</span>';
         if (code === "A") return '<span class="badge badge-A">Absent</span>';
         if (code === "L") return '<span class="badge badge-L">Leave</span>';
+        if (code === "HD") return '<span class="badge badge-own">Half Day</span>';
+        if (code === "H") return '<span class="badge badge-sup">Holiday</span>';
+        if (code === "C") return '<span class="badge">Closed</span>';
         return '<span class="muted">Unmarked</span>';
       }
       function nextStatus(code) { if (!code) return "P"; if (code === "P") return "A"; if (code === "A") return "L"; return ""; }
+      function safeAttDate() {
+        const raw = ($("attDate") && $("attDate").value) || todayStr;
+        return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : todayStr;
+      }
 
       function renderAttendance() {
         const container = $("attContainer"); if (!container) return;
         const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
         if (!list.length) { container.innerHTML = '<p class="muted">No staff in this group.</p>'; return; }
         const view = ($("attView") && $("attView").value) || "daily";
-        const dateVal = ($("attDate") && $("attDate").value) || todayStr;
+        const dateVal = safeAttDate();
         const staffId = ($("attStaff") && $("attStaff").value) || list[0].id;
         const selectedStaff = state.staff.find((s) => s.id === staffId) || list[0];
         const parts = dateVal.split("-");
@@ -1276,8 +1400,15 @@
 
       function applyA4PageRule(layout) {
         const dyn = $("dynamicA4PageStyle"), sheet = $("printSheet");
-        if (dyn) dyn.textContent = layout === "landscape" ? "@page { size: A4 landscape; margin: 6mm; }" : "@page { size: A4 portrait; margin: 7mm; }";
-        if (sheet) { sheet.classList.remove("a4-1page", "a4-2page", "a4-landscape"); sheet.classList.add("a4-" + layout); }
+        if (dyn) {
+          if (layout === "landscape") dyn.textContent = "@page { size: A4 landscape; margin: 6mm; }";
+          else if (layout === "1page" || layout === "2page") dyn.textContent = "@page { size: A4 portrait; margin: 7mm; }";
+          else dyn.textContent = "@page { size: A4 portrait; margin: 8mm; }";
+        }
+        if (sheet) {
+          sheet.classList.remove("a4-1page", "a4-2page", "a4-landscape");
+          if (layout === "1page" || layout === "2page" || layout === "landscape") sheet.classList.add("a4-" + layout);
+        }
       }
 
       function printYearlyAttendance() {
@@ -1315,14 +1446,14 @@
       }
 
       function printCompanyHeaderHtml(title) {
-        const c = state.company, logo = c.logo ? '<img src="' + c.logo + '" alt="Logo" />' : "";
+        const c = state.company, logoUrl = safeImgSrc(c.logo), logo = logoUrl ? '<img src="' + logoUrl + '" alt="Logo" />' : "";
         return '<div class="p-header"><div class="p-brand">' + logo + "<div><h1>" + esc(c.name || "My Company") + "</h1><div>" + esc(c.address || "") + (c.phone ? " | Ph: " + esc(c.phone) : "") + '</div></div></div><div style="text-align:right;"><strong>' + esc(title) + "</strong><div>Date: " + todayStr + "</div></div></div>";
       }
 
       function printMonthlySheet() {
         const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
         if (!list.length) return toast("No staff in this group.");
-        const dateVal = ($("attDate") && $("attDate").value) || todayStr;
+        const dateVal = safeAttDate();
         const parts = dateVal.split("-");
         const year = Number(parts[0]), month = Number(parts[1]);
         const daysInMonth = new Date(year, month, 0).getDate();
@@ -1330,16 +1461,23 @@
         const monthLabel = new Date(year, month - 1, 1).toLocaleString("en-US", { month: "short" });
         applyA4PageRule("landscape");
 
-        const dHdr = Array.from({ length: daysInMonth }, (_, i) => "<th>" + (i + 1) + "</th>").join("");
-        const wHdr = Array.from({ length: daysInMonth }, (_, i) => '<th style="font-size:8px;">' + dowNames[new Date(year, month - 1, i + 1).getDay()] + "</th>").join("");
+        const dHdr = Array.from({ length: daysInMonth }, (_, i) => {
+          const isSun = new Date(year, month - 1, i + 1).getDay() === 0;
+          return '<th class="' + (isSun ? "sun-col" : "") + '">' + (i + 1) + "</th>";
+        }).join("");
+        const wHdr = Array.from({ length: daysInMonth }, (_, i) => {
+          const dow = new Date(year, month - 1, i + 1).getDay();
+          return '<th class="' + (dow === 0 ? "sun-col" : "") + '" style="font-size:8px;">' + dowNames[dow] + "</th>";
+        }).join("");
         let gP = 0, gA = 0, gC = 0;
         const rows = list.map((s, idx) => {
           let p = 0, a = 0, c = 0;
           const tds = Array.from({ length: daysInMonth }, (_, i) => {
             const ds = year + "-" + String(month).padStart(2, "0") + "-" + String(i + 1).padStart(2, "0");
+            const isSun = new Date(year, month - 1, i + 1).getDay() === 0;
             const st = state.attendance[ds + "_" + s.id] || "";
-            if (st === "P") p++; else if (st === "A") a++; else if (st === "C" || st === "L" || st === "H") c++;
-            return "<td>" + esc(st || "") + "</td>";
+            if (st === "P") p++; else if (st === "A") a++; else if (st === "C" || st === "L" || st === "H" || st === "HD") c++;
+            return '<td class="' + (isSun ? "sun-col" : "") + '">' + esc(st || "") + "</td>";
           }).join("");
           gP += p; gA += a; gC += c;
           return "<tr><td>" + (idx + 1) + "</td><td style='text-align:left;'>" + esc(s.name) + "</td>" + tds + "<td><strong>" + p + "</strong></td><td><strong>" + a + "</strong></td><td>" + c + "</td></tr>";
@@ -1347,56 +1485,64 @@
 
         $("printSheet").innerHTML = printCompanyHeaderHtml("MONTHLY ATTENDANCE SHEET — " + monthLabel + " " + year) +
           '<table class="att-sheet-table"><thead><tr><th rowspan="2">#</th><th rowspan="2">Name</th>' + dHdr + '<th rowspan="2">P</th><th rowspan="2">A</th><th rowspan="2">Close/L</th></tr><tr>' + wHdr + '</tr></thead><tbody>' + rows + '</tbody><tfoot><tr><th colspan="2">Total</th><th colspan="' + daysInMonth + '"></th><th>' + gP + '</th><th>' + gA + '</th><th>' + gC + '</th></tr></tfoot></table>';
-        window.print();
+        setTimeout(() => window.print(), 60);
       }
 
       function printLabourStatement(staffId) {
         const s = state.staff.find((x) => x.id === staffId); if (!s) return toast("Please select a staff member.");
+        applyA4PageRule("portrait");
         const m = staffMetrics(s), pays = state.payments.filter((p) => p.staffId === s.id), monthMap = {};
         pays.forEach((p) => { const mk = (p.date || "").slice(0, 7) || "Unknown"; monthMap[mk] = (monthMap[mk] || 0) + Number(p.amount || 0); });
         const payRows = pays.map((p) => "<tr><td>" + esc(p.date) + "</td><td>" + esc(p.note || "-") + '</td><td class="right">' + money(p.amount) + "</td></tr>").join("") || '<tr><td colspan="3">No payments yet.</td></tr>';
         const monthRows = Object.keys(monthMap).sort().map((mk) => "<tr><td>" + esc(mk) + '</td><td class="right">' + money(monthMap[mk]) + "</td></tr>").join("") || '<tr><td colspan="2">No monthly data.</td></tr>';
         $("printSheet").innerHTML = printCompanyHeaderHtml("LABOUR PAYMENT STATEMENT") + '<div class="p-strip"><div class="p-box"><div class="lbl">Total Debit (Paid)</div><div class="val">' + money(m.paid) + '</div></div><div class="p-box"><div class="lbl">Total Credit (Earned)</div><div class="val">' + money(m.earned) + '</div></div><div class="p-box"><div class="lbl">Balance</div><div class="val">' + money(m.due) + '</div></div></div><div style="margin-bottom:12px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><strong>Labour:</strong> ' + esc(s.name) + " | <strong>Group:</strong> " + esc(ownerName(s.ownerId)) + "<br/><strong>Mobile:</strong> " + esc(s.phone || "-") + " | <strong>Address:</strong> " + esc(s.address || "-") + "<br/><strong>Role:</strong> " + esc(s.role || "-") + " | <strong>Rate:</strong> " + money(m.rate) + " | <strong>Days:</strong> " + m.days + "</div><h3>Payment Details</h3><table><thead><tr><th>Date</th><th>Note</th><th class='right'>Amount</th></tr></thead><tbody>" + payRows + "</tbody></table><h3>Month-Wise Summary</h3><table><thead><tr><th>Month</th><th class='right'>Total Paid</th></tr></thead><tbody>" + monthRows + "</tbody></table>";
-        window.print();
+        setTimeout(() => window.print(), 60);
       }
 
       function printSupplierLedger(supId) {
         const sup = state.suppliers.find((x) => x.id === supId); if (!sup) return;
+        applyA4PageRule("portrait");
         const members = state.staff.filter((s) => s.ownerId === sup.id);
         let totalDebit = 0, totalCredit = 0;
         const rows = members.map((s) => { const m = staffMetrics(s); totalDebit += m.paid; totalCredit += m.earned; return "<tr><td>" + esc(s.name) + "</td><td>" + esc(s.role || "-") + "</td><td>" + esc(s.phone || "-") + '</td><td class="right">' + money(m.rate) + '</td><td class="right">' + m.days + '</td><td class="right">' + money(m.paid) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.due) + "</td></tr>"; }).join("") || '<tr><td colspan="8">No manpower assigned.</td></tr>';
         $("printSheet").innerHTML = printCompanyHeaderHtml("SUPPLIER LEDGER REPORT") + '<div style="margin-bottom:12px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><strong>Supplier:</strong> ' + esc(sup.name) + " | <strong>Category:</strong> " + esc(sup.item || "-") + "<br/><strong>Phone:</strong> " + esc(sup.phone || "-") + " | <strong>Address:</strong> " + esc(sup.address || "-") + " | <strong>Default Rate:</strong> " + money(sup.defaultRate || 0) + '</div><div class="p-strip"><div class="p-box"><div class="lbl">Total Debit (Paid)</div><div class="val">' + money(totalDebit) + '</div></div><div class="p-box"><div class="lbl">Total Credit (Earned)</div><div class="val">' + money(totalCredit) + '</div></div><div class="p-box"><div class="lbl">Balance</div><div class="val">' + money(totalCredit - totalDebit) + "</div></div></div><table><thead><tr><th>Labour</th><th>Role</th><th>Mobile</th><th class='right'>Rate</th><th class='right'>Days</th><th class='right'>Paid</th><th class='right'>Earned</th><th class='right'>Balance</th></tr></thead><tbody>" + rows + "</tbody></table>";
-        window.print();
+        setTimeout(() => window.print(), 60);
       }
 
       function printOverallStatement() {
+        applyA4PageRule("portrait");
         let totalDebit = 0, totalCredit = 0;
         const rows = state.staff.map((s) => { const m = staffMetrics(s); totalDebit += m.paid; totalCredit += m.earned; return "<tr><td>" + esc(s.name) + "</td><td>" + esc(ownerName(s.ownerId)) + "</td><td>" + esc(s.phone || "-") + '</td><td class="right">' + m.days + '</td><td class="right">' + money(m.paid) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.due) + "</td></tr>"; }).join("") || '<tr><td colspan="7">No staff.</td></tr>';
         $("printSheet").innerHTML = printCompanyHeaderHtml("OVERALL PAYMENT & BALANCE REPORT") + '<div class="p-strip"><div class="p-box"><div class="lbl">Total Debit (Paid)</div><div class="val">' + money(totalDebit) + '</div></div><div class="p-box"><div class="lbl">Total Credit (Earned)</div><div class="val">' + money(totalCredit) + '</div></div><div class="p-box"><div class="lbl">Balance</div><div class="val">' + money(totalCredit - totalDebit) + "</div></div></div><table><thead><tr><th>Labour</th><th>Group</th><th>Mobile</th><th class='right'>Days</th><th class='right'>Debit (Paid)</th><th class='right'>Credit (Earned)</th><th class='right'>Balance</th></tr></thead><tbody>" + rows + "</tbody></table>";
-        window.print();
+        setTimeout(() => window.print(), 60);
       }
 
       function printDashboardReport() {
+        applyA4PageRule("portrait");
         let totalDebit = 0, totalCredit = 0, totalPay = 0, totalRec = 0;
         const staffRows = state.staff.map((s) => { const m = staffMetrics(s); totalDebit += m.paid; totalCredit += m.earned; if (m.due > 0) totalPay += m.due; else if (m.due < 0) totalRec += Math.abs(m.due); return "<tr><td>" + esc(s.name) + "</td><td>" + esc(ownerName(s.ownerId)) + '</td><td class="right">' + money(m.paid) + '</td><td class="right">' + money(m.earned) + '</td><td class="right">' + money(m.due) + "</td></tr>"; }).join("") || '<tr><td colspan="5">No staff.</td></tr>';
         const supRows = state.suppliers.map((sup) => { const mem = state.staff.filter((s) => s.ownerId === sup.id); const e = mem.reduce((a, s) => a + staffMetrics(s).earned, 0); const p = mem.reduce((a, s) => a + staffMetrics(s).paid, 0); return "<tr><td>" + esc(sup.name) + '</td><td class="right">' + mem.length + '</td><td class="right">' + money(e) + '</td><td class="right">' + money(p) + '</td><td class="right">' + money(e - p) + "</td></tr>"; }).join("") || '<tr><td colspan="5">No suppliers.</td></tr>';
         $("printSheet").innerHTML = printCompanyHeaderHtml("DASHBOARD SUMMARY REPORT") + '<div class="p-strip"><div class="p-box"><div class="lbl">Total Staff</div><div class="val">' + state.staff.length + '</div></div><div class="p-box"><div class="lbl">Total Payable</div><div class="val">' + money(totalPay) + '</div></div><div class="p-box"><div class="lbl">Total Receivable</div><div class="val">' + money(totalRec) + "</div></div></div><h3>Staff Payable / Receivable</h3><table><thead><tr><th>Name</th><th>Group</th><th class='right'>Debit (Paid)</th><th class='right'>Credit (Earned)</th><th class='right'>Balance</th></tr></thead><tbody>" + staffRows + "</tbody><tfoot><tr><th colspan='2' class='right'>Total</th><th class='right'>" + money(totalDebit) + "</th><th class='right'>" + money(totalCredit) + "</th><th class='right'>" + money(totalCredit - totalDebit) + "</th></tr></tfoot></table><h3>Supplier-Wise Summary</h3><table><thead><tr><th>Supplier</th><th class='right'>Staff</th><th class='right'>Earned</th><th class='right'>Paid</th><th class='right'>Balance</th></tr></thead><tbody>" + supRows + "</tbody></table>";
-        window.print();
+        setTimeout(() => window.print(), 60);
       }
 
       function printInvoiceData(inv) {
+        applyA4PageRule("portrait");
         const rows = (inv.items || []).map((it, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(it.desc) + '</td><td class="right">' + Number(it.qty) + "</td><td>" + esc(it.unit) + '</td><td class="right">' + money(it.rate) + '</td><td class="right">' + money(Number(it.qty) * Number(it.rate)) + "</td></tr>").join("") || '<tr><td colspan="6">No items added.</td></tr>';
         const statusLabel = inv.gstStatus === "filed" ? "GST Filed" + (inv.gstFiledDate ? " (" + esc(inv.gstFiledDate) + ")" : "") : "GST Pending";
         const sheet = $("printSheet"); if (!sheet) return window.print();
-        sheet.innerHTML = printCompanyHeaderHtml("TAX INVOICE") + '<div style="display:flex;justify-content:space-between;margin-bottom:10px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><div><strong>Party:</strong> ' + esc(inv.party || "-") + "<br/><strong>Project:</strong> " + esc(inv.project || "-") + '</div><div style="text-align:right;"><strong>No:</strong> ' + esc(inv.no || "-") + "<br/><strong>Date:</strong> " + esc(inv.date || "-") + "<br/><strong>Status:</strong> " + statusLabel + "</div></div><table><thead><tr><th>#</th><th>Description</th><th class='right'>Qty</th><th>Unit</th><th class='right'>Rate</th><th class='right'>Amount</th></tr></thead><tbody>" + rows + "</tbody><tfoot><tr><th colspan='5' class='right'>Subtotal</th><th class='right'>" + money(inv.subtotal || 0) + "</th></tr><tr><th colspan='5' class='right'>GST (" + (inv.gstPct || 0) + "%)</th><th class='right'>" + money(inv.gstAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>TDS (" + (inv.tdsPct || 0) + "%)</th><th class='right'>-" + money(inv.tdsAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>Retention (" + (inv.retPct || 0) + "%)</th><th class='right'>-" + money(inv.retentionAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>Net Payable</th><th class='right'>" + money(inv.netTotal || 0) + "</th></tr></tfoot></table>";
+        const sub = inv.subtotal != null ? inv.subtotal : (inv.total || 0);
+        const net = inv.netTotal != null ? inv.netTotal : (inv.total || 0);
+        sheet.innerHTML = printCompanyHeaderHtml("TAX INVOICE") + '<div style="display:flex;justify-content:space-between;margin-bottom:10px;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;"><div><strong>Party:</strong> ' + esc(inv.party || "-") + "<br/><strong>Project:</strong> " + esc(inv.project || "-") + '</div><div style="text-align:right;"><strong>No:</strong> ' + esc(inv.no || "-") + "<br/><strong>Date:</strong> " + esc(inv.date || "-") + "<br/><strong>Status:</strong> " + statusLabel + "</div></div><table><thead><tr><th>#</th><th>Description</th><th class='right'>Qty</th><th>Unit</th><th class='right'>Rate</th><th class='right'>Amount</th></tr></thead><tbody>" + rows + "</tbody><tfoot><tr><th colspan='5' class='right'>Subtotal</th><th class='right'>" + money(sub) + "</th></tr><tr><th colspan='5' class='right'>GST (" + (inv.gstPct || 0) + "%)</th><th class='right'>" + money(inv.gstAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>TDS (" + (inv.tdsPct || 0) + "%)</th><th class='right'>-" + money(inv.tdsAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>Retention (" + (inv.retPct || 0) + "%)</th><th class='right'>-" + money(inv.retentionAmount || 0) + "</th></tr><tr><th colspan='5' class='right'>Net Payable</th><th class='right'>" + money(net) + "</th></tr></tfoot></table>";
         setTimeout(() => window.print(), 60);
       }
 
       function printStockReport() {
-        const sRows = state.stockItems.map((it) => { const d = state.dispatches.filter((x) => x.itemId === it.id).reduce((sum, x) => sum + Number(x.qty || 0), 0); return "<tr><td>" + esc(it.name) + "</td><td>" + esc(it.unit) + "</td><td>" + esc(it.mainLoc) + '</td><td class="right">' + it.qty + '</td><td class="right">' + d + '</td><td class="right">' + (Number(it.qty) - d) + "</td></tr>"; }).join("") || '<tr><td colspan="6">No stock items.</td></tr>';
-        const dRows = state.dispatches.map((d) => "<tr><td>" + esc(d.date) + "</td><td>" + esc(d.itemName || "-") + "</td><td>" + esc(d.fromLoc || "Main") + "</td><td>" + esc(d.toLoc) + "</td><td>" + esc(d.project || "-") + '</td><td class="right">' + d.qty + "</td></tr>").join("") || '<tr><td colspan="6">No dispatches.</td></tr>';
+        applyA4PageRule("portrait");
+        const sRows = state.stockItems.map((it) => { const d = round2(state.dispatches.filter((x) => x.itemId === it.id).reduce((sum, x) => sum + Number(x.qty || 0), 0)); return "<tr><td>" + esc(it.name) + "</td><td>" + esc(it.unit) + "</td><td>" + esc(it.mainLoc) + '</td><td class="right">' + round2(it.qty) + '</td><td class="right">' + d + '</td><td class="right">' + round2(Number(it.qty) - d) + "</td></tr>"; }).join("") || '<tr><td colspan="6">No stock items.</td></tr>';
+        const dRows = state.dispatches.map((d) => { const it = state.stockItems.find((x) => x.id === d.itemId); return "<tr><td>" + esc(d.date) + "</td><td>" + esc(it ? it.name : d.itemName || "-") + "</td><td>" + esc(d.fromLoc || "Main") + "</td><td>" + esc(d.toLoc) + "</td><td>" + esc(d.project || "-") + '</td><td class="right">' + round2(d.qty) + " " + esc(it ? it.unit : "") + "</td></tr>"; }).join("") || '<tr><td colspan="6">No dispatches.</td></tr>';
         $("printSheet").innerHTML = printCompanyHeaderHtml("STOCK & DISPATCH REPORT") + "<h3>Main Location Balance</h3><table><thead><tr><th>Item</th><th>Unit</th><th>Location</th><th class='right'>Opening</th><th class='right'>Dispatched</th><th class='right'>Balance</th></tr></thead><tbody>" + sRows + "</tbody></table><h3>Site Dispatch History</h3><table><thead><tr><th>Date</th><th>Item</th><th>From</th><th>To Site</th><th>Project</th><th class='right'>Qty</th></tr></thead><tbody>" + dRows + "</tbody></table>";
-        window.print();
+        setTimeout(() => window.print(), 60);
       }
 
       function drawQrCode(text) {
@@ -1422,6 +1568,7 @@
       }
 
       function switchTab(tabName) {
+        if (tabName !== "settings") stopQrScanner();
         document.querySelectorAll(".sidebar-nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
         document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + tabName));
         if ($("appSidebar")) $("appSidebar").classList.remove("open");
@@ -1455,14 +1602,16 @@
         state.company.phone = ($("companyPhoneInput").value || "").trim();
         state.company.address = ($("companyAddressInput").value || "").trim();
         const fi = $("companyLogoInput"), oi = $("ownerPhotoInput");
-        const readFile = (input) => new Promise((resolve) => {
-          if (!input || !input.files || !input.files[0]) return resolve(null);
-          const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(input.files[0]);
-        });
-        Promise.all([readFile(fi), readFile(oi)]).then(([logoData, ownerData]) => {
+        const readInput = (input) => (input && input.files && input.files[0]) ? readImageAsDataUrl(input.files[0], 256) : Promise.resolve(null);
+        Promise.all([readInput(fi), readInput(oi)]).then(([logoData, ownerData]) => {
           if (logoData) state.company.logo = logoData;
           if (ownerData) state.company.ownerPhoto = ownerData;
-          saveState(); renderAll(); toast("Company, logo & photo saved!");
+          if (saveState()) {
+            if (fi) fi.value = "";
+            if (oi) oi.value = "";
+            renderAll();
+            toast("Company, logo & photo saved!");
+          }
         });
       });
       if ($("clearLogoBtn")) $("clearLogoBtn").addEventListener("click", () => { state.company.logo = ""; if ($("companyLogoInput")) $("companyLogoInput").value = ""; saveState(); renderAll(); });
@@ -1479,9 +1628,13 @@
         }
         const up = e.target.closest("input[type='file'][data-sidebar-upload]");
         if (up && up.files && up.files[0]) {
-          const key = up.dataset.sidebarUpload, r = new FileReader();
-          r.onload = () => { state.sidebarPhotos[key] = r.result; saveState(); renderSidebarPhotos(); toast("Custom tab photo saved!"); };
-          r.readAsDataURL(up.files[0]);
+          const key = up.dataset.sidebarUpload;
+          readImageAsDataUrl(up.files[0], 160).then((imgData) => {
+            if (!imgData) return;
+            state.sidebarPhotos[key] = imgData;
+            if (saveState()) { renderSidebarPhotos(); toast("Custom tab photo saved!"); }
+            up.value = "";
+          });
         }
       });
 
@@ -1509,31 +1662,55 @@
       });
       if ($("supSearchInput")) $("supSearchInput").addEventListener("input", renderSuppliers);
 
-      function resetPayForm() { editingPayId = null; if ($("payAmount")) $("payAmount").value = ""; if ($("payNote")) $("payNote").value = ""; if ($("payFormTitle")) $("payFormTitle").textContent = "Record Payment / Advance (with Bengali Voice)"; if ($("paySubmitBtn")) $("paySubmitBtn").textContent = "Save Payment & Announce"; if ($("payEditBanner")) $("payEditBanner").classList.remove("show"); }
+      function resetPayForm() { editingPayId = null; if ($("payDate")) $("payDate").value = todayStr; if ($("payAmount")) $("payAmount").value = ""; if ($("payNote")) $("payNote").value = ""; if ($("payFormTitle")) $("payFormTitle").textContent = "Record Payment / Advance (with Bengali Voice)"; if ($("paySubmitBtn")) $("paySubmitBtn").textContent = "Save Payment & Announce"; if ($("payEditBanner")) $("payEditBanner").classList.remove("show"); }
       if ($("cancelPayEditBtn")) $("cancelPayEditBtn").addEventListener("click", resetPayForm);
       if ($("payOwnerFilter")) $("payOwnerFilter").addEventListener("change", (e) => populateStaffSelect("payStaff", e.target.value));
       if ($("paymentForm")) $("paymentForm").addEventListener("submit", (e) => {
-        e.preventDefault(); const staffId = $("payStaff").value, amount = Number($("payAmount").value || 0); if (!staffId || amount <= 0) return;
+        e.preventDefault();
+        const staffId = $("payStaff").value, amount = Number($("payAmount").value || 0);
+        if (!staffId) return toast("Please add/select a staff member first.");
+        if (!isFinite(amount) || amount <= 0) return toast("Enter a valid payment amount.");
         const st = state.staff.find((s) => s.id === staffId);
-        const obj = { date: $("payDate").value || todayStr, staffId, staffName: st ? st.name : "", ownerId: st ? st.ownerId : "own", amount, note: ($("payNote").value || "").trim() };
+        const obj = { date: $("payDate").value || todayStr, staffId, staffName: st ? st.name : "", ownerId: st ? st.ownerId : "own", amount: round2(amount), note: ($("payNote").value || "").trim() };
         if (editingPayId) { const i = state.payments.findIndex((p) => p.id === editingPayId); if (i >= 0) state.payments[i] = { ...state.payments[i], ...obj }; resetPayForm(); saveState(); renderAll(); toast("Payment updated!"); }
-        else { state.payments.unshift({ id: uid(), ...obj }); resetPayForm(); saveState(); renderAll(); triggerPaymentAnimation(st ? st.name : "Staff", !!(st && st.ownerId && st.ownerId !== "own"), amount); }
+        else { state.payments.unshift({ id: uid(), ...obj }); resetPayForm(); saveState(); renderAll(); triggerPaymentAnimation(st ? st.name : "Staff", !!(st && st.ownerId && st.ownerId !== "own"), round2(amount)); }
       });
       if ($("paySearchInput")) $("paySearchInput").addEventListener("input", renderPayments);
 
-      function resetInvForm() { editingInvId = null; draftItems = []; if ($("invNo")) $("invNo").value = "INV-" + (state.invoices.length + 1); if ($("invFormTitle")) $("invFormTitle").textContent = "Create Invoice (KM / CKM / GST / TDS / Retention)"; if ($("saveInvoiceBtn")) $("saveInvoiceBtn").textContent = "Save Invoice"; if ($("invEditBanner")) $("invEditBanner").classList.remove("show"); renderInvoicePreview(); }
+      function resetInvForm() {
+        editingInvId = null; draftItems = [];
+        if ($("invNo")) $("invNo").value = nextInvoiceNo();
+        if ($("invDate")) $("invDate").value = todayStr;
+        if ($("invParty")) $("invParty").value = "";
+        if ($("invProject")) $("invProject").value = "";
+        if ($("invGstPct")) $("invGstPct").value = "18";
+        if ($("invTdsPct")) $("invTdsPct").value = "0";
+        if ($("invRetPct")) $("invRetPct").value = "0";
+        if ($("invGstStatus")) $("invGstStatus").value = "pending";
+        if ($("itemDesc")) $("itemDesc").value = "";
+        if ($("itemQty")) $("itemQty").value = "1";
+        if ($("itemRate")) $("itemRate").value = "0";
+        if ($("invFormTitle")) $("invFormTitle").textContent = "Create Invoice (KM / CKM / GST / TDS / Retention)";
+        if ($("saveInvoiceBtn")) $("saveInvoiceBtn").textContent = "Save Invoice";
+        if ($("invEditBanner")) $("invEditBanner").classList.remove("show");
+        renderInvoicePreview();
+      }
       if ($("cancelInvEditBtn")) $("cancelInvEditBtn").addEventListener("click", resetInvForm);
       ["invNo", "invDate", "invParty", "invProject", "invGstPct", "invTdsPct", "invRetPct", "invGstStatus"].forEach((id) => { if ($(id)) { $(id).addEventListener("input", renderInvoicePreview); $(id).addEventListener("change", renderInvoicePreview); } });
       if ($("addInvItemBtn")) $("addInvItemBtn").addEventListener("click", () => {
-        const desc = ($("itemDesc").value || "").trim(), qty = Number($("itemQty").value || 0); if (!desc || qty <= 0) return toast("Enter item description & qty.");
-        draftItems.push({ desc, qty, unit: $("itemUnit").value, rate: Number($("itemRate").value || 0) });
+        const desc = ($("itemDesc").value || "").trim(), qty = Number($("itemQty").value || 0), rate = Number($("itemRate").value || 0);
+        if (!desc || !isFinite(qty) || qty <= 0) return toast("Enter item description & qty.");
+        if (!isFinite(rate) || rate < 0) return toast("Enter a valid rate.");
+        draftItems.push({ desc, qty, unit: $("itemUnit").value, rate });
         $("itemDesc").value = ""; $("itemQty").value = "1"; $("itemRate").value = "0"; renderInvoicePreview();
       });
       if ($("saveInvoiceBtn")) $("saveInvoiceBtn").addEventListener("click", () => {
         const party = ($("invParty").value || "").trim(); if (!party || !draftItems.length) return toast("Enter Party Name & at least 1 item.");
-        const gstPct = Number($("invGstPct").value || 0), tdsPct = Number($("invTdsPct").value || 0), retPct = Number($("invRetPct").value || 0), gstStatus = $("invGstStatus").value;
+        const gstPct = Math.max(0, Number($("invGstPct").value || 0)), tdsPct = Math.max(0, Number($("invTdsPct").value || 0)), retPct = Math.max(0, Number($("invRetPct").value || 0)), gstStatus = $("invGstStatus").value;
         const t = calcInvoiceTotals(draftItems, gstPct, tdsPct, retPct);
-        const obj = { no: ($("invNo").value || "").trim() || "INV-" + (state.invoices.length + 1), date: $("invDate").value || todayStr, party, project: ($("invProject").value || "").trim(), items: draftItems.slice(), gstPct, tdsPct, retPct, subtotal: t.sub, gstAmount: t.gst, tdsAmount: t.tds, retentionAmount: t.ret, netTotal: t.net, total: t.net, gstStatus, gstFiledDate: gstStatus === "filed" ? todayStr : "" };
+        const existingInv = editingInvId ? state.invoices.find((x) => x.id === editingInvId) : null;
+        const filedDate = gstStatus === "filed" ? ((existingInv && existingInv.gstStatus === "filed" && existingInv.gstFiledDate) ? existingInv.gstFiledDate : todayStr) : "";
+        const obj = { no: ($("invNo").value || "").trim() || nextInvoiceNo(), date: $("invDate").value || todayStr, party, project: ($("invProject").value || "").trim(), items: draftItems.slice(), gstPct, tdsPct, retPct, subtotal: t.sub, gstAmount: t.gst, tdsAmount: t.tds, retentionAmount: t.ret, netTotal: t.net, total: t.net, gstStatus, gstFiledDate: filedDate };
         if (editingInvId) { const i = state.invoices.findIndex((x) => x.id === editingInvId); if (i >= 0) state.invoices[i] = { ...state.invoices[i], ...obj }; toast("Invoice updated!"); }
         else { state.invoices.unshift({ id: uid(), ...obj }); toast("Invoice saved!"); }
         resetInvForm(); saveState(); renderAll();
@@ -1541,15 +1718,43 @@
       if ($("printCurrentInvBtn")) $("printCurrentInvBtn").addEventListener("click", () => {
         const gstPct = Number(($("invGstPct") && $("invGstPct").value) || 0), tdsPct = Number(($("invTdsPct") && $("invTdsPct").value) || 0), retPct = Number(($("invRetPct") && $("invRetPct").value) || 0), gstStatus = ($("invGstStatus") && $("invGstStatus").value) || "pending";
         const t = calcInvoiceTotals(draftItems, gstPct, tdsPct, retPct);
-        printInvoiceData({ no: ($("invNo") && $("invNo").value) || "DRAFT", date: ($("invDate") && $("invDate").value) || todayStr, party: ($("invParty") && $("invParty").value) || "-", project: ($("invProject") && $("invProject").value) || "-", items: draftItems, gstPct, tdsPct, retPct, gstStatus, gstFiledDate: gstStatus === "filed" ? todayStr : "", subtotal: t.sub, gstAmount: t.gst, tdsAmount: t.tds, retentionAmount: t.ret, netTotal: t.net });
+        const existingInv = editingInvId ? state.invoices.find((x) => x.id === editingInvId) : null;
+        const filedDate = gstStatus === "filed" ? ((existingInv && existingInv.gstFiledDate) ? existingInv.gstFiledDate : todayStr) : "";
+        printInvoiceData({ no: ($("invNo") && $("invNo").value) || "DRAFT", date: ($("invDate") && $("invDate").value) || todayStr, party: ($("invParty") && $("invParty").value) || "-", project: ($("invProject") && $("invProject").value) || "-", items: draftItems, gstPct, tdsPct, retPct, gstStatus, gstFiledDate: filedDate, subtotal: t.sub, gstAmount: t.gst, tdsAmount: t.tds, retentionAmount: t.ret, netTotal: t.net });
       });
 
-      if ($("stockItemForm")) $("stockItemForm").addEventListener("submit", (e) => { e.preventDefault(); state.stockItems.push({ id: uid(), name: ($("stkName").value || "").trim(), unit: $("stkUnit").value, qty: Number($("stkQty").value || 0), mainLoc: ($("stkMainLoc").value || "").trim() || "Main Store" }); e.target.reset(); $("stkMainLoc").value = "Main Store"; saveState(); renderAll(); toast("Stock item added!"); });
-      if ($("dispatchForm")) $("dispatchForm").addEventListener("submit", (e) => { e.preventDefault(); const it = state.stockItems.find((x) => x.id === $("dspItem").value); if (!it) return toast("Add a stock item first."); state.dispatches.unshift({ id: uid(), date: $("dspDate").value || todayStr, itemId: it.id, itemName: it.name, qty: Number($("dspQty").value || 0), fromLoc: it.mainLoc || "Main Store", toLoc: ($("dspToLoc").value || "").trim(), project: ($("dspProject").value || "").trim(), note: ($("dspNote").value || "").trim() }); $("dspQty").value = ""; $("dspToLoc").value = ""; $("dspNote").value = ""; saveState(); renderAll(); toast("Stock dispatched!"); });
+      if ($("stockItemForm")) $("stockItemForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = ($("stkName").value || "").trim(), qty = Number($("stkQty").value || 0);
+        if (!name || !isFinite(qty) || qty < 0) return toast("Enter valid stock name & qty.");
+        state.stockItems.push({ id: uid(), name, unit: $("stkUnit").value, qty: round2(qty), mainLoc: ($("stkMainLoc").value || "").trim() || "Main Store" });
+        e.target.reset(); $("stkMainLoc").value = "Main Store"; saveState(); renderAll(); toast("Stock item added!");
+      });
+      if ($("dispatchForm")) $("dispatchForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const it = state.stockItems.find((x) => x.id === $("dspItem").value);
+        if (!it) return toast("Add a stock item first.");
+        const qty = Number($("dspQty").value || 0), toLoc = ($("dspToLoc").value || "").trim();
+        if (!isFinite(qty) || qty <= 0) return toast("Enter a valid dispatch qty.");
+        if (!toLoc) return toast("Enter destination location / site.");
+        const alreadyDispatched = state.dispatches.filter((d) => d.itemId === it.id).reduce((s, d) => s + Number(d.qty || 0), 0);
+        const bal = round2(Number(it.qty || 0) - alreadyDispatched);
+        if (qty > bal && !confirm("Dispatch qty (" + qty + " " + it.unit + ") exceeds available balance (" + bal + " " + it.unit + "). Continue?")) return;
+        state.dispatches.unshift({ id: uid(), date: $("dspDate").value || todayStr, itemId: it.id, itemName: it.name, qty: round2(qty), fromLoc: it.mainLoc || "Main Store", toLoc, project: ($("dspProject").value || "").trim(), note: ($("dspNote").value || "").trim() });
+        $("dspQty").value = ""; $("dspToLoc").value = ""; $("dspNote").value = ""; saveState(); renderAll(); toast("Stock dispatched!");
+      });
 
       if ($("attOwnerFilter")) $("attOwnerFilter").addEventListener("change", (e) => { populateStaffSelect("attStaff", e.target.value); renderAttendance(); });
       ["attView", "attDate", "attStaff"].forEach((id) => { if ($(id)) $(id).addEventListener("change", renderAttendance); });
 
+      let qrScanRaf = null;
+      function stopQrScanner() {
+        if (qrScanRaf) { cancelAnimationFrame(qrScanRaf); qrScanRaf = null; }
+        if (qrStream) { qrStream.getTracks().forEach((t) => t.stop()); qrStream = null; }
+        if ($("qrVideo")) $("qrVideo").style.display = "none";
+        if ($("stopScannerBtn")) $("stopScannerBtn").style.display = "none";
+        if ($("scannerStatus")) $("scannerStatus").textContent = "";
+      }
       if ($("copyLinkBtn")) $("copyLinkBtn").addEventListener("click", () => {
         const url = window.location.href;
         const fallback = () => { const t = document.createElement("textarea"); t.value = url; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Link copied!"); };
@@ -1558,40 +1763,125 @@
       if ($("startScannerBtn")) $("startScannerBtn").addEventListener("click", async () => {
         const v = $("qrVideo"), s = $("scannerStatus");
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { s.textContent = "Camera not supported here. Use manual paste."; return; }
-        try { qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); v.srcObject = qrStream; v.style.display = "block"; $("stopScannerBtn").style.display = "inline-flex"; s.textContent = "Camera active."; }
-        catch (err) { s.textContent = "Camera permission blocked. Use manual paste."; }
+        try {
+          qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+          v.srcObject = qrStream; v.style.display = "block"; $("stopScannerBtn").style.display = "inline-flex";
+          if ("BarcodeDetector" in window) {
+            const detector = new BarcodeDetector({ formats: ["qr_code"] });
+            s.textContent = "Camera active — point at a QR code.";
+            const scanLoop = async () => {
+              if (!qrStream) return;
+              try {
+                const codes = await detector.detect(v);
+                if (codes && codes.length) {
+                  $("manualLinkInput").value = codes[0].rawValue || "";
+                  stopQrScanner();
+                  toast("QR code scanned!");
+                  return;
+                }
+              } catch (e) {}
+              qrScanRaf = requestAnimationFrame(scanLoop);
+            };
+            qrScanRaf = requestAnimationFrame(scanLoop);
+          } else {
+            s.textContent = "Camera active. Auto-decode unsupported in this browser — use manual paste.";
+          }
+        } catch (err) { s.textContent = "Camera permission blocked. Use manual paste."; }
       });
-      if ($("stopScannerBtn")) $("stopScannerBtn").addEventListener("click", () => { if (qrStream) { qrStream.getTracks().forEach((t) => t.stop()); qrStream = null; } if ($("qrVideo")) $("qrVideo").style.display = "none"; if ($("stopScannerBtn")) $("stopScannerBtn").style.display = "none"; if ($("scannerStatus")) $("scannerStatus").textContent = ""; });
-      if ($("openManualLinkBtn")) $("openManualLinkBtn").addEventListener("click", () => { const val = ($("manualLinkInput").value || "").trim(); if (!val) return; if (val.startsWith("{")) { try { state = { ...state, ...JSON.parse(val) }; saveState(); renderAll(); toast("JSON imported!"); } catch (e) { toast("Invalid JSON."); } } else window.open(val, "_blank"); });
-      if ($("exportJsonBtn")) $("exportJsonBtn").addEventListener("click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" })); a.download = "business-manager-backup-" + todayStr + ".json"; a.click(); toast("Backup downloaded!"); });
-      if ($("importJsonInput")) $("importJsonInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { state = { ...state, ...JSON.parse(r.result) }; saveState(); renderAll(); toast("Backup restored!"); } catch (err) { toast("Invalid file."); } }; r.readAsText(f); });
-      if ($("clearAllDataBtn")) $("clearAllDataBtn").addEventListener("click", () => { localStorage.removeItem(STORAGE_KEY); location.reload(); });
+      if ($("stopScannerBtn")) $("stopScannerBtn").addEventListener("click", stopQrScanner);
+      if ($("openManualLinkBtn")) $("openManualLinkBtn").addEventListener("click", () => {
+        const val = ($("manualLinkInput").value || "").trim(); if (!val) return;
+        if (val.startsWith("{")) {
+          try { mergeImportedState(JSON.parse(val)); saveState(); renderAll(); toast("JSON imported!"); }
+          catch (e) { toast("Invalid JSON."); }
+        } else {
+          const safe = safeHttpUrl(val);
+          if (!safe) return toast("Enter a valid http/https link or JSON backup.");
+          window.open(safe, "_blank", "noopener,noreferrer");
+        }
+      });
+      if ($("exportJsonBtn")) $("exportJsonBtn").addEventListener("click", () => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+        const a = document.createElement("a"); a.href = url; a.download = "business-manager-backup-" + todayStr + ".json"; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast("Backup downloaded!");
+      });
+      if ($("importJsonInput")) $("importJsonInput").addEventListener("change", (e) => {
+        const f = e.target.files && e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try { mergeImportedState(JSON.parse(r.result)); saveState(); renderAll(); toast("Backup restored!"); }
+          catch (err) { toast("Invalid backup file."); }
+          e.target.value = "";
+        };
+        r.readAsText(f);
+      });
+      if ($("clearAllDataBtn")) $("clearAllDataBtn").addEventListener("click", () => {
+        if (!confirm("Delete ALL saved business data? Export a backup first!")) return;
+        localStorage.removeItem(STORAGE_KEY); location.reload();
+      });
 
       document.addEventListener("click", (e) => {
         const btn = e.target.closest("button"); if (!btn) return;
         const ds = btn.dataset;
         if (ds.editStaff) { const s = state.staff.find((x) => x.id === ds.editStaff); if (!s) return; editingStaffId = s.id; $("staffOwner").value = s.ownerId || "own"; $("staffName").value = s.name || ""; $("staffRole").value = s.role || ""; $("staffPhone").value = s.phone || ""; $("staffAddress").value = s.address || ""; $("staffRate").value = s.rate || 0; $("staffFormTitle").textContent = "Edit Staff: " + s.name; $("staffSubmitBtn").textContent = "Update Staff"; $("staffEditBanner").classList.add("show"); switchTab("staff"); window.scrollTo({ top: 0, behavior: "smooth" }); }
-        else if (ds.delStaff) { state.staff = state.staff.filter((s) => s.id !== ds.delStaff); state.payments = state.payments.filter((p) => p.staffId !== ds.delStaff); Object.keys(state.attendance).forEach((k) => { if (k.endsWith("_" + ds.delStaff)) delete state.attendance[k]; }); saveState(); renderAll(); toast("Staff deleted."); }
+        else if (ds.delStaff) {
+          if (!confirm("Delete this staff member along with their payments and attendance?")) return;
+          state.staff = state.staff.filter((s) => s.id !== ds.delStaff);
+          state.payments = state.payments.filter((p) => p.staffId !== ds.delStaff);
+          Object.keys(state.attendance).forEach((k) => { const idx = k.indexOf("_"); if (idx > 0 && k.slice(idx + 1) === ds.delStaff) delete state.attendance[k]; });
+          if (editingStaffId === ds.delStaff) resetStaffForm();
+          saveState(); renderAll(); toast("Staff deleted.");
+        }
         else if (ds.printStaff) { printLabourStatement(ds.printStaff); }
         else if (ds.editSup) { const sup = state.suppliers.find((x) => x.id === ds.editSup); if (!sup) return; editingSupId = sup.id; $("supName").value = sup.name || ""; $("supItem").value = sup.item || ""; $("supRate").value = sup.defaultRate || 0; $("supPhone").value = sup.phone || ""; $("supAddress").value = sup.address || ""; $("supFormTitle").textContent = "Edit Supplier: " + sup.name; $("supSubmitBtn").textContent = "Update Supplier"; $("supEditBanner").classList.add("show"); window.scrollTo({ top: 0, behavior: "smooth" }); }
         else if (ds.printSup) { printSupplierLedger(ds.printSup); }
-        else if (ds.delSupplier) { state.suppliers = state.suppliers.filter((s) => s.id !== ds.delSupplier); state.staff.forEach((s) => { if (s.ownerId === ds.delSupplier) s.ownerId = "own"; }); saveState(); renderAll(); toast("Supplier deleted."); }
-        else if (ds.editPay) { const p = state.payments.find((x) => x.id === ds.editPay); if (!p) return; editingPayId = p.id; $("payDate").value = p.date || todayStr; $("payOwnerFilter").value = "all"; populateStaffSelect("payStaff", "all"); $("payStaff").value = p.staffId; $("payAmount").value = p.amount; $("payNote").value = p.note || ""; $("payFormTitle").textContent = "Edit Payment"; $("paySubmitBtn").textContent = "Update Payment"; $("payEditBanner").classList.add("show"); switchTab("payments"); window.scrollTo({ top: 0, behavior: "smooth" }); }
-        else if (ds.delPay) { state.payments = state.payments.filter((p) => p.id !== ds.delPay); saveState(); renderAll(); toast("Payment deleted."); }
+        else if (ds.delSupplier) {
+          if (!confirm("Delete this supplier? Assigned staff will move to Own Staff.")) return;
+          state.suppliers = state.suppliers.filter((s) => s.id !== ds.delSupplier);
+          state.staff.forEach((s) => { if (s.ownerId === ds.delSupplier) s.ownerId = "own"; });
+          if (editingSupId === ds.delSupplier) resetSupForm();
+          saveState(); renderAll(); toast("Supplier deleted.");
+        }
+        else if (ds.editPay) {
+          const p = state.payments.find((x) => x.id === ds.editPay); if (!p) return;
+          if (!state.staff.some((s) => s.id === p.staffId)) return toast("Assigned staff no longer exists.");
+          editingPayId = p.id; $("payDate").value = p.date || todayStr; $("payOwnerFilter").value = "all"; populateStaffSelect("payStaff", "all"); $("payStaff").value = p.staffId; $("payAmount").value = p.amount; $("payNote").value = p.note || ""; $("payFormTitle").textContent = "Edit Payment"; $("paySubmitBtn").textContent = "Update Payment"; $("payEditBanner").classList.add("show"); switchTab("payments"); window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        else if (ds.delPay) {
+          if (!confirm("Delete this payment entry?")) return;
+          state.payments = state.payments.filter((p) => p.id !== ds.delPay);
+          if (editingPayId === ds.delPay) resetPayForm();
+          saveState(); renderAll(); toast("Payment deleted.");
+        }
         else if (ds.delItem !== undefined) { draftItems.splice(Number(ds.delItem), 1); renderInvoicePreview(); }
         else if (ds.toggleGst) { const inv = state.invoices.find((x) => x.id === ds.toggleGst); if (!inv) return; if (inv.gstStatus === "filed") { inv.gstStatus = "pending"; inv.gstFiledDate = ""; toast("GST marked Pending."); } else { inv.gstStatus = "filed"; inv.gstFiledDate = todayStr; toast("GST marked Filed!"); } saveState(); renderAll(); }
         else if (ds.printInv) { const inv = state.invoices.find((x) => x.id === ds.printInv); if (inv) printInvoiceData(inv); else toast("Invoice not found."); }
         else if (ds.editInv) { const inv = state.invoices.find((x) => x.id === ds.editInv); if (!inv) return; editingInvId = inv.id; $("invNo").value = inv.no || ""; $("invDate").value = inv.date || todayStr; $("invParty").value = inv.party || ""; $("invProject").value = inv.project || ""; $("invGstPct").value = inv.gstPct || 0; $("invTdsPct").value = inv.tdsPct || 0; $("invRetPct").value = inv.retPct || 0; $("invGstStatus").value = inv.gstStatus || "pending"; draftItems = (inv.items || []).map((x) => ({ ...x })); $("invFormTitle").textContent = "Edit Invoice: " + inv.no; $("saveInvoiceBtn").textContent = "Update Invoice"; $("invEditBanner").classList.add("show"); switchTab("invoice"); renderInvoicePreview(); window.scrollTo({ top: 0, behavior: "smooth" }); }
-        else if (ds.delInvoice) { state.invoices = state.invoices.filter((x) => x.id !== ds.delInvoice); saveState(); renderAll(); toast("Invoice deleted."); }
-        else if (ds.delStock) { state.stockItems = state.stockItems.filter((x) => x.id !== ds.delStock); state.dispatches = state.dispatches.filter((d) => d.itemId !== ds.delStock); saveState(); renderAll(); toast("Stock item deleted."); }
-        else if (ds.delDispatch) { state.dispatches = state.dispatches.filter((d) => d.id !== ds.delDispatch); saveState(); renderAll(); toast("Dispatch deleted."); }
+        else if (ds.delInvoice) {
+          if (!confirm("Delete this invoice?")) return;
+          state.invoices = state.invoices.filter((x) => x.id !== ds.delInvoice);
+          if (editingInvId === ds.delInvoice) resetInvForm();
+          saveState(); renderAll(); toast("Invoice deleted.");
+        }
+        else if (ds.delStock) {
+          if (!confirm("Delete this stock item and all its dispatches?")) return;
+          state.stockItems = state.stockItems.filter((x) => x.id !== ds.delStock);
+          state.dispatches = state.dispatches.filter((d) => d.itemId !== ds.delStock);
+          saveState(); renderAll(); toast("Stock item deleted.");
+        }
+        else if (ds.delDispatch) {
+          if (!confirm("Delete this dispatch record?")) return;
+          state.dispatches = state.dispatches.filter((d) => d.id !== ds.delDispatch);
+          saveState(); renderAll(); toast("Dispatch deleted.");
+        }
         else if (ds.sidebarReset) { delete state.sidebarPhotos[ds.sidebarReset]; saveState(); renderSidebarPhotos(); toast("Reset to default portrait."); }
         else if (ds.mark !== undefined) { if (ds.val) state.attendance[ds.mark] = ds.val; else delete state.attendance[ds.mark]; saveState(); renderAll(); }
         else if (ds.cycle || ds.cycleSheet) { const k = ds.cycle || ds.cycleSheet; const nv = nextStatus(state.attendance[k] || ""); if (nv) state.attendance[k] = nv; else delete state.attendance[k]; saveState(); renderAll(); }
         else if (btn.id === "printMonthlySheetBtn") { printMonthlySheet(); }
         else if (btn.id === "fillMonthPBtn") {
           const list = getFilteredStaff(($("attOwnerFilter") && $("attOwnerFilter").value) || "all");
-          const parts = (($("attDate") && $("attDate").value) || todayStr).split("-");
+          const parts = safeAttDate().split("-");
           const year = Number(parts[0]), month = Number(parts[1]), dim = new Date(year, month, 0).getDate();
           let count = 0;
           list.forEach((s) => {
@@ -1609,7 +1899,7 @@
       if ($("invDate")) $("invDate").value = todayStr;
       if ($("dspDate")) $("dspDate").value = todayStr;
       if ($("attDate")) $("attDate").value = todayStr;
-      if ($("invNo")) $("invNo").value = "INV-" + (state.invoices.length + 1);
+      if ($("invNo")) $("invNo").value = nextInvoiceNo();
       renderAll();
     });
   </script>

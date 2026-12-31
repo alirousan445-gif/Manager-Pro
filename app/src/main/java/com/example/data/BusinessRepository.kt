@@ -260,10 +260,12 @@ class BusinessRepository(
             // Clean up payments & attendance belonging to deleted staff
             val paySnap = userDoc(uid).collection("payments").whereEqualTo("staffId", staffId).get().await()
             val attSnap = userDoc(uid).collection("attendance").whereEqualTo("staffId", staffId).get().await()
-            val batch = db.batch()
-            paySnap.documents.forEach { batch.delete(it.reference) }
-            attSnap.documents.forEach { batch.delete(it.reference) }
-            if (!paySnap.isEmpty || !attSnap.isEmpty) batch.commit().await()
+            val refsToDelete = (paySnap.documents + attSnap.documents).map { it.reference }
+            refsToDelete.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -318,12 +320,14 @@ class BusinessRepository(
         return try {
             // Reassign assigned staff back to "own"
             val members = userDoc(uid).collection("staff").whereEqualTo("ownerId", supplierId).get().await()
-            val batch = db.batch()
-            members.documents.forEach { doc ->
-                batch.update(doc.reference, mapOf("ownerId" to "own", "updatedAt" to FieldValue.serverTimestamp()))
+            members.documents.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { doc ->
+                    batch.update(doc.reference, mapOf("ownerId" to "own", "updatedAt" to FieldValue.serverTimestamp()))
+                }
+                batch.commit().await()
             }
-            batch.delete(userDoc(uid).collection("suppliers").document(supplierId))
-            batch.commit().await()
+            userDoc(uid).collection("suppliers").document(supplierId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -490,29 +494,37 @@ class BusinessRepository(
 
     // --- Stock Items & Dispatches ---
 
-    suspend fun addStockItem(name: String, unit: String, qty: Double, mainLoc: String): Result<Unit> {
+    suspend fun addStockItem(
+        name: String,
+        unit: String,
+        qty: Double,
+        mainLoc: String,
+        existingId: String? = null
+    ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val docId = UUID.randomUUID().toString().replace("-", "").take(20)
+        val docId = existingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString().replace("-", "").take(20)
         val path = "users/$uid/stockItems/$docId"
         return try {
             require(name.isNotBlank()) { "Item name is required." }
             require(qty >= 0.0) { "Opening quantity must be non-negative." }
-            userDoc(uid).collection("stockItems").document(docId).set(
-                mapOf(
-                    "userId" to uid,
-                    "name" to name.trim().take(120),
-                    "unit" to unit.ifBlank { "pcs" }.take(24),
-                    "qty" to qty,
-                    "mainLoc" to mainLoc.trim().ifBlank { "Main Store" }.take(120),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
+            val docRef = userDoc(uid).collection("stockItems").document(docId)
+            val fields = mapOf(
+                "name" to name.trim().take(120),
+                "unit" to unit.ifBlank { "pcs" }.take(24),
+                "qty" to qty,
+                "mainLoc" to mainLoc.trim().ifBlank { "Main Store" }.take(120),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existingId.isNullOrBlank() || !docRef.get().await().exists()) {
+                docRef.set(fields + mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())).await()
+            } else {
+                docRef.update(fields).await()
+            }
+            Result.success(docId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
+            handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
     }
@@ -522,10 +534,12 @@ class BusinessRepository(
         val path = "users/$uid/stockItems/$itemId"
         return try {
             val dispatches = userDoc(uid).collection("dispatches").whereEqualTo("itemId", itemId).get().await()
-            val batch = db.batch()
-            dispatches.documents.forEach { batch.delete(it.reference) }
-            batch.delete(userDoc(uid).collection("stockItems").document(itemId))
-            batch.commit().await()
+            dispatches.documents.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+            }
+            userDoc(uid).collection("stockItems").document(itemId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

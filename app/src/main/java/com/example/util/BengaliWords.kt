@@ -21,48 +21,74 @@ object BengaliWords {
 
     private val RM_ONES = arrayOf(
         "", "Ek", "Dui", "Tin", "Char", "Pach", "Chhoy", "Saat", "Aat", "Noy", "Dosh",
-        "Egaro", "Baro", "Tero", "Choddo", "Ponero", "Sholo", "Sotero", "Atharo", "Unish", "Bish"
+        "Egaro", "Baro", "Tero", "Choddo", "Ponero", "Sholo", "Sotero", "Atharo", "Unish", "Bish",
+        "Ekush", "Baish", "Teish", "Chobbish", "Pochish", "Chhabbish", "Satash", "Atash", "Unotrish", "Trish",
+        "Ektrish", "Botrish", "Tetrish", "Choutrish", "Poytrish", "Chhotrish", "Saitrish", "At-trish", "Unochollish", "Chollish",
+        "Ekchollish", "Biyallish", "Tetallish", "Chuyallish", "Poytallish", "Chhechollish", "Satchollish", "Atchollish", "Unoponchash", "Ponchash",
+        "Ekanno", "Bayanno", "Tippanno", "Chuyanno", "Ponchanno", "Chhappanno", "Satanno", "Atanno", "Unoshat", "Shat",
+        "Ekshotti", "Bashotti", "Teshotti", "Choushotti", "Poyshotti", "Chheshotti", "Satshotti", "Atshotti", "Unoshottor", "Shottor",
+        "Ekattor", "Bahattor", "Tiyattor", "Chuyattor", "Pochattor", "Chhiyattor", "Satattor", "Atattor", "Unoashi", "Ashi",
+        "Ekashi", "Birashi", "Tirashi", "Churashi", "Pochashi", "Chhiyashi", "Satashi", "Atashi", "Unonobboi", "Nobboi",
+        "Ekanobboi", "Biranobboi", "Tiranobboi", "Churanobboi", "Pochanobboi", "Chhiyanobboi", "Satanobboi", "Atanobboi", "Niranobboi"
     )
 
     fun numberToBengaliWords(amount: Double): BengaliPhrase {
-        var n = floor(abs(amount)).toLong()
+        val n = floor(abs(amount)).toLong()
         if (n == 0L) return BengaliPhrase("শূন্য", "Shunno")
 
         val bn = mutableListOf<String>()
         val rm = mutableListOf<String>()
 
-        val crore = (n / 10_000_000L).toInt(); n %= 10_000_000L
-        val lakh = (n / 100_000L).toInt(); n %= 100_000L
-        val thousand = (n / 1_000L).toInt(); n %= 1_000L
-        val hundred = (n / 100L).toInt(); n %= 100L
-        val rem = n.toInt()
+        val crore = n / 10_000_000L
+        var remVal = n % 10_000_000L
+        val lakh = (remVal / 100_000L).toInt(); remVal %= 100_000L
+        val thousand = (remVal / 1_000L).toInt(); remVal %= 1_000L
+        val hundred = (remVal / 100L).toInt(); remVal %= 100L
+        val rem = remVal.toInt()
 
-        if (crore > 0) {
-            bn.add("${BN_ONES.getOrElse(crore) { crore.toString() }} কোটি")
-            rm.add("${RM_ONES.getOrElse(crore) { crore.toString() }} koti")
+        if (crore > 0L) {
+            val cw = if (crore < 100L) {
+                BengaliPhrase(BN_ONES[crore.toInt()], RM_ONES[crore.toInt()])
+            } else {
+                numberToBengaliWords(crore.toDouble())
+            }
+            bn.add("${cw.bengali} কোটি")
+            rm.add("${cw.roman} koti")
         }
         if (lakh > 0) {
-            bn.add("${BN_ONES.getOrElse(lakh) { lakh.toString() }} লক্ষ")
-            rm.add("${RM_ONES.getOrElse(lakh) { lakh.toString() }} lakh")
+            bn.add("${BN_ONES[lakh]} লক্ষ")
+            rm.add("${RM_ONES[lakh]} lakh")
         }
         if (thousand > 0) {
-            bn.add("${BN_ONES.getOrElse(thousand) { thousand.toString() }} হাজার")
-            rm.add("${RM_ONES.getOrElse(thousand) { thousand.toString() }} hazar")
+            bn.add("${BN_ONES[thousand]} হাজার")
+            rm.add("${RM_ONES[thousand]} hazar")
         }
         if (hundred > 0) {
-            bn.add("${BN_ONES.getOrElse(hundred) { hundred.toString() }} শত")
-            rm.add("${RM_ONES.getOrElse(hundred) { hundred.toString() }} sho")
+            bn.add("${BN_ONES[hundred]} শত")
+            rm.add("${RM_ONES[hundred]} sho")
         }
         if (rem > 0) {
-            bn.add(BN_ONES.getOrElse(rem) { rem.toString() })
-            rm.add(RM_ONES.getOrElse(rem) { rem.toString() })
+            bn.add(BN_ONES[rem])
+            rm.add(RM_ONES[rem])
         }
 
         return BengaliPhrase(bn.joinToString(" "), rm.joinToString(" "))
     }
 
     fun paymentAnnouncement(amount: Double): BengaliPhrase {
-        val w = numberToBengaliWords(amount)
-        return BengaliPhrase("${w.bengali} টাকা দিলাম", "${w.roman} taka dilam")
+        val absAmount = abs(amount)
+        val totalPaise = kotlin.math.round(absAmount * 100.0).toLong()
+        val rupees = totalPaise / 100L
+        val paise = (totalPaise % 100L).toInt()
+        val rw = numberToBengaliWords(rupees.toDouble())
+        return if (paise > 0) {
+            val pw = numberToBengaliWords(paise.toDouble())
+            BengaliPhrase(
+                "${rw.bengali} টাকা ${pw.bengali} পয়সা দিলাম",
+                "${rw.roman} taka ${pw.roman} poisha dilam"
+            )
+        } else {
+            BengaliPhrase("${rw.bengali} টাকা দিলাম", "${rw.roman} taka dilam")
+        }
     }
 }

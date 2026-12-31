@@ -516,6 +516,7 @@ class BusinessViewModel(
     fun importBackupJson(rawJson: String) {
         viewModelScope.launch {
             try {
+                val idRegex = Regex("^[a-zA-Z0-9_\\-]+$")
                 val root = JSONObject(rawJson)
                 root.optJSONObject("company")?.let { c ->
                     repository.saveProfile(
@@ -528,12 +529,14 @@ class BusinessViewModel(
                 }
                 root.optJSONArray("suppliers")?.let { arr ->
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = o.optString("name").trim()
+                        if (name.isBlank()) continue
                         repository.saveSupplier(
-                            existingId = o.optString("id").takeIf { it.isNotBlank() && it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) },
-                            name = o.optString("name"),
+                            existingId = o.optString("id").takeIf { it.isNotBlank() && it.matches(idRegex) },
+                            name = name,
                             item = o.optString("item"),
-                            defaultRate = o.optDouble("defaultRate", 0.0),
+                            defaultRate = o.optDouble("defaultRate", 0.0).coerceAtLeast(0.0),
                             phone = o.optString("phone"),
                             address = o.optString("address")
                         )
@@ -541,70 +544,105 @@ class BusinessViewModel(
                 }
                 root.optJSONArray("staff")?.let { arr ->
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = o.optString("name").trim()
+                        if (name.isBlank()) continue
                         repository.saveStaff(
-                            existingId = o.optString("id").takeIf { it.isNotBlank() && it.matches(Regex("^[a-zA-Z0-9_\\-]+$")) },
-                            ownerId = o.optString("ownerId", "own"),
-                            name = o.optString("name"),
+                            existingId = o.optString("id").takeIf { it.isNotBlank() && it.matches(idRegex) },
+                            ownerId = o.optString("ownerId", "own").ifBlank { "own" },
+                            name = name,
                             role = o.optString("role"),
                             phone = o.optString("phone"),
                             address = o.optString("address"),
-                            rate = o.optDouble("rate", 0.0)
+                            rate = o.optDouble("rate", 0.0).coerceAtLeast(0.0)
                         )
                     }
                 }
                 root.optJSONArray("payments")?.let { arr ->
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
+                        val staffId = o.optString("staffId").trim()
+                        val amount = o.optDouble("amount", 0.0)
+                        if (staffId.isBlank() || amount <= 0.0) continue
                         repository.savePayment(
                             existingId = null,
                             date = o.optString("date", Formatters.todayIso()),
-                            staffId = o.optString("staffId"),
+                            staffId = staffId,
                             staffName = o.optString("staffName", "Staff"),
-                            ownerId = o.optString("ownerId", "own"),
-                            amount = o.optDouble("amount", 0.0),
+                            ownerId = o.optString("ownerId", "own").ifBlank { "own" },
+                            amount = amount,
                             note = o.optString("note")
                         )
                     }
                 }
                 root.optJSONArray("invoices")?.let { arr ->
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
                         val itemsArr = o.optJSONArray("items") ?: JSONArray()
-                        val items = (0 until itemsArr.length()).map { j ->
-                            val it = itemsArr.getJSONObject(j)
+                        val items = (0 until minOf(itemsArr.length(), 50)).mapNotNull { j ->
+                            val it = itemsArr.optJSONObject(j) ?: return@mapNotNull null
+                            val desc = it.optString("desc").trim()
+                            val qty = it.optDouble("qty", 1.0)
+                            if (desc.isBlank() || qty <= 0.0) return@mapNotNull null
                             InvoiceItem(
-                                desc = it.optString("desc"),
-                                qty = it.optDouble("qty", 1.0),
-                                unit = it.optString("unit", "pcs"),
-                                rate = it.optDouble("rate", 0.0)
+                                desc = desc,
+                                qty = qty,
+                                unit = it.optString("unit", "pcs").ifBlank { "pcs" },
+                                rate = it.optDouble("rate", 0.0).coerceAtLeast(0.0)
                             )
                         }
-                        if (items.isNotEmpty()) {
+                        val party = o.optString("party").trim()
+                        if (items.isNotEmpty() && party.isNotBlank()) {
                             repository.saveInvoice(
                                 existingId = null,
-                                no = o.optString("no", "INV-${i + 1}"),
+                                no = o.optString("no", "INV-${i + 1}").ifBlank { "INV-${i + 1}" },
                                 date = o.optString("date", Formatters.todayIso()),
-                                party = o.optString("party", "Client"),
+                                party = party,
                                 project = o.optString("project"),
                                 items = items,
-                                gstPct = o.optDouble("gstPct", 18.0),
-                                tdsPct = o.optDouble("tdsPct", 0.0),
-                                retPct = o.optDouble("retPct", 0.0),
+                                gstPct = o.optDouble("gstPct", 18.0).coerceIn(0.0, 100.0),
+                                tdsPct = o.optDouble("tdsPct", 0.0).coerceIn(0.0, 100.0),
+                                retPct = o.optDouble("retPct", 0.0).coerceIn(0.0, 100.0),
                                 gstStatus = o.optString("gstStatus", "pending"),
                                 gstFiledDate = o.optString("gstFiledDate", "")
                             )
                         }
                     }
                 }
+                val stockIdMap = mutableMapOf<String, String>()
                 root.optJSONArray("stockItems")?.let { arr ->
                     for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = o.optString("name").trim()
+                        if (name.isBlank()) continue
+                        val rawId = o.optString("id").takeIf { it.isNotBlank() && it.matches(idRegex) }
                         repository.addStockItem(
-                            name = o.optString("name"),
-                            unit = o.optString("unit", "pcs"),
-                            qty = o.optDouble("qty", 0.0),
-                            mainLoc = o.optString("mainLoc", "Main Store")
+                            name = name,
+                            unit = o.optString("unit", "pcs").ifBlank { "pcs" },
+                            qty = o.optDouble("qty", 0.0).coerceAtLeast(0.0),
+                            mainLoc = o.optString("mainLoc", "Main Store").ifBlank { "Main Store" },
+                            existingId = rawId
+                        ).onSuccess { savedId ->
+                            if (rawId != null) stockIdMap[rawId] = savedId
+                        }
+                    }
+                }
+                root.optJSONArray("dispatches")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val rawItemId = o.optString("itemId").trim()
+                        val qty = o.optDouble("qty", 0.0)
+                        val toLoc = o.optString("toLoc").trim()
+                        if (rawItemId.isBlank() || qty <= 0.0 || toLoc.isBlank()) continue
+                        repository.addDispatch(
+                            date = o.optString("date", Formatters.todayIso()),
+                            itemId = stockIdMap[rawItemId] ?: rawItemId,
+                            itemName = o.optString("itemName", "Item").ifBlank { "Item" },
+                            qty = qty,
+                            fromLoc = o.optString("fromLoc", "Main Store").ifBlank { "Main Store" },
+                            toLoc = toLoc,
+                            project = o.optString("project"),
+                            note = o.optString("note")
                         )
                     }
                 }
@@ -615,7 +653,7 @@ class BusinessViewModel(
                         val st = attObj.optString(k)
                         val date = k.substringBefore("_")
                         val sid = k.substringAfter("_", "")
-                        if (date.length == 10 && sid.isNotBlank() && st in setOf("P", "A", "L", "HD", "H", "C")) {
+                        if (date.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) && sid.isNotBlank() && sid.matches(idRegex) && st in setOf("P", "A", "L", "HD", "H", "C")) {
                             repository.setAttendance(date, sid, st)
                         }
                     }
