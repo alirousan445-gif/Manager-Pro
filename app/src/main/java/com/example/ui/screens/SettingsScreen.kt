@@ -68,6 +68,7 @@ import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.auth.signOutUser
 import com.example.ui.components.SectionCard
+import com.example.ui.components.TypedConfirmDialog
 import com.example.ui.theme.IndigoDeep
 import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.PinkAccent
@@ -94,13 +95,20 @@ fun SettingsScreen(
     var companyName by remember(data.profile.companyName) { mutableStateOf(data.profile.companyName) }
     var phone by remember(data.profile.phone) { mutableStateOf(data.profile.phone) }
     var address by remember(data.profile.address) { mutableStateOf(data.profile.address) }
+    var gstNo by remember(data.profile.gstNo) { mutableStateOf(data.profile.gstNo) }
+    var panNo by remember(data.profile.panNo) { mutableStateOf(data.profile.panNo) }
+    var description by remember(data.profile.description) { mutableStateOf(data.profile.description) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showEditCompanyConfirm by remember { mutableStateOf(false) }
     var manualJson by remember { mutableStateOf("") }
 
     LaunchedEffect(data.profile) {
         companyName = data.profile.companyName
         phone = data.profile.phone
         address = data.profile.address
+        gstNo = data.profile.gstNo
+        panNo = data.profile.panNo
+        description = data.profile.description
     }
 
     val logoFile = remember(logoVersion) { File(context.filesDir, "company_logo.jpg") }
@@ -156,23 +164,36 @@ fun SettingsScreen(
         }
     }
 
-    if (showClearConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear All Data?") },
-            text = { Text("This permanently deletes all staff, suppliers, payments, invoices, stock items, dispatches, and attendance records from your cloud account.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.clearAllData()
-                        showClearConfirm = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseError)
-                ) { Text("Clear Everything") }
+    if (showEditCompanyConfirm) {
+        TypedConfirmDialog(
+            keyword = "EDIT",
+            title = "Update Company Details?",
+            message = "Save edited company name, address, GST No, PAN No, and description?",
+            confirmLabel = "Save Changes",
+            isDestructive = false,
+            onConfirm = {
+                viewModel.saveCompanyProfile(
+                    companyName, phone, address, gstNo, panNo, description,
+                    data.profile.pcModeEnabled, data.profile.voiceEnabled
+                )
+                showEditCompanyConfirm = false
             },
-            dismissButton = {
-                TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
-            }
+            onDismiss = { showEditCompanyConfirm = false }
+        )
+    }
+
+    if (showClearConfirm) {
+        TypedConfirmDialog(
+            keyword = "DELETE",
+            title = "Clear All Data?",
+            message = "This permanently deletes all staff, suppliers, payments, invoices, stock items, dispatches, and attendance records from your cloud account.",
+            confirmLabel = "Clear Everything",
+            isDestructive = true,
+            onConfirm = {
+                viewModel.clearAllData()
+                showClearConfirm = false
+            },
+            onDismiss = { showClearConfirm = false }
         )
     }
 
@@ -282,12 +303,37 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = gstNo,
+                            onValueChange = { gstNo = it.uppercase() },
+                            label = { Text("GST No (GSTIN)") },
+                            placeholder = { Text("e.g. 19ABCDE1234F1Z5") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("settings_gst_input")
+                        )
+                        OutlinedTextField(
+                            value = panNo,
+                            onValueChange = { panNo = it.uppercase() },
+                            label = { Text("PAN No") },
+                            placeholder = { Text("e.g. ABCDE1234F") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("settings_pan_input")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text("Company Description / Services") },
+                        placeholder = { Text("e.g. Telecom, OFC & Civil Contracting") },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("settings_desc_input")
+                    )
                     Button(
-                        onClick = {
-                            viewModel.saveCompanyProfile(
-                                companyName, phone, address, data.profile.pcModeEnabled, data.profile.voiceEnabled
-                            )
-                        },
+                        onClick = { showEditCompanyConfirm = true },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("save_company_button")
                     ) {

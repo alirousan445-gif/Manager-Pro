@@ -26,15 +26,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -51,6 +55,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +99,7 @@ import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.PinkAccent
 import com.example.ui.theme.RoseContainer
+import com.example.ui.theme.RoseError
 import com.example.ui.theme.RoseOnContainer
 import com.example.ui.theme.TealAccent
 import com.example.ui.theme.TealBright
@@ -101,6 +107,7 @@ import com.example.ui.theme.VioletAccent
 import com.example.ui.theme.VioletContainer
 import com.example.ui.theme.VioletOnContainer
 import com.example.util.Formatters
+import com.example.util.MessageHelper
 import java.util.Calendar
 import java.util.Locale
 
@@ -111,12 +118,14 @@ fun GradientKpiCard(
     subLabel: String? = null,
     icon: ImageVector,
     gradientColors: List<Color>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(Brush.linearGradient(gradientColors))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 14.dp)
     ) {
         Row(
@@ -526,6 +535,7 @@ fun PaymentCelebrationDialog(
 
             Surface(
                 modifier = Modifier
+                    .widthIn(max = 460.dp)
                     .padding(24.dp)
                     .fillMaxWidth()
                     .scale(scale.value)
@@ -553,7 +563,23 @@ fun PaymentCelebrationDialog(
                         )
                     }
                     Spacer(Modifier.height(14.dp))
+                    val isCredit = celebration.type.equals("credit", ignoreCase = true)
+                    StatusPill(
+                        text = if (isCredit) "CREDIT • BONUS / EXTRA" else "DEBIT • PAID / ADVANCE",
+                        backgroundColor = if (isCredit) IndigoContainer else EmeraldContainer,
+                        contentColor = if (isCredit) IndigoOnContainer else EmeraldOnContainer
+                    )
+                    Spacer(Modifier.height(8.dp))
                     StaffAvatarChip(celebration.recipientName, celebration.isSupplierStaff)
+                    if (celebration.managerName.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Manager: ${celebration.managerName} → ${celebration.recipientName}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = Formatters.money(celebration.amount),
@@ -561,7 +587,7 @@ fun PaymentCelebrationDialog(
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.ExtraBold
                         ),
-                        color = EmeraldOnContainer
+                        color = if (isCredit) IndigoPrimary else EmeraldOnContainer
                     )
                     Spacer(Modifier.height(12.dp))
                     Box(
@@ -589,7 +615,58 @@ fun PaymentCelebrationDialog(
                             )
                         }
                     }
-                    Spacer(Modifier.height(18.dp))
+                    val dialogContext = LocalContext.current
+                    val receiptMessage = remember(celebration) {
+                        MessageHelper.buildPaymentReceiptMessage(
+                            companyName = celebration.companyName,
+                            managerName = celebration.managerName,
+                            staffName = celebration.recipientName,
+                            amount = celebration.amount,
+                            type = celebration.type,
+                            date = celebration.date.ifBlank { Formatters.todayIso() },
+                            note = celebration.note,
+                            balance = celebration.updatedBalance
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                MessageHelper.sendWhatsApp(dialogContext, celebration.recipientPhone, receiptMessage)
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldSuccess),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("celebration_whatsapp_button")
+                        ) {
+                            Icon(Icons.Default.Chat, contentDescription = "Send WhatsApp", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("WhatsApp", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                MessageHelper.sendSms(dialogContext, celebration.recipientPhone, receiptMessage)
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp).testTag("celebration_sms_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "Send SMS", modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("SMS", maxLines = 1)
+                        }
+                    }
+                    if (celebration.recipientPhone.isBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Tip: Staff-er mobile no save korle direct chat/SMS open hobe.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onReplayVoice,
@@ -684,5 +761,83 @@ fun RoseOrEmeraldPill(isPayable: Boolean, text: String) {
         text = text,
         backgroundColor = if (isPayable) RoseContainer else EmeraldContainer,
         contentColor = if (isPayable) RoseOnContainer else EmeraldOnContainer
+    )
+}
+
+@Composable
+fun TypedConfirmDialog(
+    keyword: String,
+    title: String,
+    message: String,
+    confirmLabel: String = keyword,
+    isDestructive: Boolean = keyword.equals("DELETE", ignoreCase = true),
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var typed by remember(keyword, title) { mutableStateOf("") }
+    val matched = typed.trim().equals(keyword, ignoreCase = true)
+    val accentColor = if (isDestructive) RoseError else IndigoPrimary
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (isDestructive) RoseOnContainer else IndigoDeep
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Confirm korar jonno niche \"$keyword\" likhun:",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = accentColor
+                )
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    label = { Text("Type $keyword") },
+                    placeholder = { Text(keyword) },
+                    singleLine = true,
+                    isError = typed.isNotEmpty() && !matched,
+                    supportingText = {
+                        if (typed.isNotEmpty() && !matched) {
+                            Text("Thik kore \"$keyword\" likhte hobe.")
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("typed_confirm_input")
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (matched) onConfirm()
+                },
+                enabled = matched,
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.testTag("typed_confirm_button")
+            ) {
+                Text(confirmLabel, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("typed_confirm_cancel")
+            ) {
+                Text("Cancel")
+            }
+        }
     )
 }

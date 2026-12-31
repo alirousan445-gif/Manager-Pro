@@ -54,9 +54,19 @@ object PrintHelper {
             company.address.takeIf { it.isNotBlank() },
             company.phone.takeIf { it.isNotBlank() }?.let { "Ph: $it" }
         ).joinToString(" | ")
+        val taxMeta = listOfNotNull(
+            company.gstNo.takeIf { it.isNotBlank() }?.let { "GSTIN: $it" },
+            company.panNo.takeIf { it.isNotBlank() }?.let { "PAN: $it" }
+        ).joinToString(" | ")
+        val descHtml = company.description.takeIf { it.isNotBlank() }?.let { "<div style='font-size:10px;color:#475569;margin-top:2px;'>${esc(it)}</div>" }.orEmpty()
         return """
             <div class="p-header">
-              <div><h1>${esc(company.companyName)}</h1><div>${esc(meta)}</div></div>
+              <div>
+                <h1>${esc(company.companyName)}</h1>
+                ${if (meta.isNotBlank()) "<div>${esc(meta)}</div>" else ""}
+                ${if (taxMeta.isNotBlank()) "<div style='font-weight:700;color:#1e293b;margin-top:2px;'>${esc(taxMeta)}</div>" else ""}
+                $descHtml
+              </div>
               <div style="text-align:right;"><strong>${esc(title)}</strong><div>Date: ${Formatters.todayIso()}</div></div>
             </div>
         """.trimIndent()
@@ -93,14 +103,14 @@ object PrintHelper {
         var totalPaid = 0.0
         var totalEarned = 0.0
         val staffRows = staffList.joinToString("") { s ->
-            val m = metricsMap[s.id] ?: StaffMetrics(0, s.rate, 0.0, 0.0, 0.0)
-            totalPaid += m.paid; totalEarned += m.earned
+            val m = metricsMap[s.id] ?: StaffMetrics(0.0, rate = s.rate, earned = 0.0, credit = 0.0, paid = 0.0, due = 0.0)
+            totalPaid += m.paid; totalEarned += m.earned + m.credit
             if (m.due > 0) totalPay += m.due else if (m.due < 0) totalRec += -m.due
-            "<tr><td>${esc(s.name)}</td><td>${esc(ownerName(s.ownerId))}</td><td class='r'>${Formatters.money(m.paid)}</td><td class='r'>${Formatters.money(m.earned)}</td><td class='r'>${Formatters.money(m.due)}</td></tr>"
+            "<tr><td>${esc(s.name)}</td><td>${esc(ownerName(s.ownerId))}</td><td class='r'>${Formatters.money(m.paid)}</td><td class='r'>${Formatters.money(m.earned + m.credit)}</td><td class='r'>${Formatters.money(m.due)}</td></tr>"
         }
         val supRows = suppliers.joinToString("") { sup ->
             val members = staffList.filter { it.ownerId == sup.id }
-            val e = members.sumOf { metricsMap[it.id]?.earned ?: 0.0 }
+            val e = members.sumOf { (metricsMap[it.id]?.earned ?: 0.0) + (metricsMap[it.id]?.credit ?: 0.0) }
             val p = members.sumOf { metricsMap[it.id]?.paid ?: 0.0 }
             "<tr><td>${esc(sup.name)}</td><td class='r'>${members.size}</td><td class='r'>${Formatters.money(e)}</td><td class='r'>${Formatters.money(p)}</td><td class='r'>${Formatters.money(e - p)}</td></tr>"
         }
@@ -108,9 +118,9 @@ object PrintHelper {
             "<div class='p-strip'><div class='p-box'><div class='lbl'>Total Staff</div><div class='val'>${staffList.size}</div></div>" +
             "<div class='p-box'><div class='lbl'>Total Payable</div><div class='val'>${Formatters.money(totalPay)}</div></div>" +
             "<div class='p-box'><div class='lbl'>Total Receivable</div><div class='val'>${Formatters.money(totalRec)}</div></div></div>" +
-            "<h3>Staff Payable / Receivable</h3><table><thead><tr><th>Name</th><th>Group</th><th class='r'>Paid</th><th class='r'>Earned</th><th class='r'>Balance</th></tr></thead><tbody>$staffRows</tbody>" +
+            "<h3>Staff Payable / Receivable</h3><table><thead><tr><th>Name</th><th>Group</th><th class='r'>Debit (Paid)</th><th class='r'>Credit (Earned+Extra)</th><th class='r'>Balance</th></tr></thead><tbody>$staffRows</tbody>" +
             "<tfoot><tr><th colspan='2' class='r'>Total</th><th class='r'>${Formatters.money(totalPaid)}</th><th class='r'>${Formatters.money(totalEarned)}</th><th class='r'>${Formatters.money(totalEarned - totalPaid)}</th></tr></tfoot></table>" +
-            "<h3>Supplier Summary</h3><table><thead><tr><th>Supplier</th><th class='r'>Staff</th><th class='r'>Earned</th><th class='r'>Paid</th><th class='r'>Balance</th></tr></thead><tbody>$supRows</tbody></table>"
+            "<h3>Supplier Summary</h3><table><thead><tr><th>Supplier</th><th class='r'>Staff</th><th class='r'>Credit</th><th class='r'>Debit</th><th class='r'>Balance</th></tr></thead><tbody>$supRows</tbody></table>"
         printHtml(context, "Dashboard Report", html)
     }
 
@@ -123,14 +133,21 @@ object PrintHelper {
         groupName: String
     ) {
         val payRows = payments.filter { it.staffId == staff.id }.joinToString("") { p ->
-            "<tr><td>${esc(p.date)}</td><td>${esc(p.note.ifBlank { "-" })}</td><td class='r'>${Formatters.money(p.amount)}</td></tr>"
-        }.ifEmpty { "<tr><td colspan='3'>No payments recorded yet.</td></tr>" }
-        val html = headerHtml(company, "LABOUR PAYMENT STATEMENT") +
-            "<div class='p-strip'><div class='p-box'><div class='lbl'>Total Paid</div><div class='val'>${Formatters.money(metrics.paid)}</div></div>" +
-            "<div class='p-box'><div class='lbl'>Total Earned</div><div class='val'>${Formatters.money(metrics.earned)}</div></div>" +
+            val isCr = p.type.equals("credit", ignoreCase = true)
+            val label = if (isCr) "CREDIT" else "DEBIT"
+            val cls = if (isCr) "p-p" else "p-a"
+            val mgr = p.managerName.ifBlank { "-" }
+            "<tr><td>${esc(p.date)}</td><td class='c $cls'>$label</td><td>${esc(mgr)}</td><td>${esc(p.note.ifBlank { "-" })}</td><td class='r'>${if (isCr) "+" else "-"}${Formatters.money(p.amount)}</td></tr>"
+        }.ifEmpty { "<tr><td colspan='5'>No debit/credit entries recorded yet.</td></tr>" }
+        val totalCredit = metrics.earned + metrics.credit
+        val html = headerHtml(company, "LABOUR DEBIT / CREDIT STATEMENT") +
+            "<div class='p-strip'><div class='p-box'><div class='lbl'>Payable Days</div><div class='val'>${Formatters.qty(metrics.days)}</div></div>" +
+            "<div class='p-box'><div class='lbl'>Total Credit</div><div class='val'>${Formatters.money(totalCredit)}</div></div>" +
+            "<div class='p-box'><div class='lbl'>Total Debit</div><div class='val'>${Formatters.money(metrics.paid)}</div></div>" +
             "<div class='p-box'><div class='lbl'>Balance</div><div class='val'>${Formatters.money(metrics.due)}</div></div></div>" +
-            "<p><strong>Labour:</strong> ${esc(staff.name)} | <strong>Group:</strong> ${esc(groupName)} | <strong>Rate:</strong> ${Formatters.money(metrics.rate)} | <strong>Days:</strong> ${metrics.days}</p>" +
-            "<h3>Payment History</h3><table><thead><tr><th>Date</th><th>Note</th><th class='r'>Amount</th></tr></thead><tbody>$payRows</tbody></table>"
+            "<p><strong>Labour:</strong> ${esc(staff.name)} | <strong>Group:</strong> ${esc(groupName)} | <strong>Role:</strong> ${esc(staff.role.ifBlank { "-" })} | <strong>Phone:</strong> ${esc(staff.phone.ifBlank { "-" })}<br/>" +
+            "<strong>Rate:</strong> ${Formatters.money(metrics.rate)}/day | <strong>Earned:</strong> ${Formatters.money(metrics.earned)} | <strong>Extra Credit:</strong> ${Formatters.money(metrics.credit)} | <strong>P:</strong> ${metrics.presentDays} | <strong>HD:</strong> ${metrics.halfDays} | <strong>A:</strong> ${metrics.absentDays} | <strong>L:</strong> ${metrics.leaveDays}</p>" +
+            "<h3>Debit / Credit Ledger</h3><table><thead><tr><th>Date</th><th class='c'>Type</th><th>Manager</th><th>Note</th><th class='r'>Amount</th></tr></thead><tbody>$payRows</tbody></table>"
         printHtml(context, "Statement-${staff.name}", html)
     }
 
@@ -139,12 +156,14 @@ object PrintHelper {
             "<tr><td>${idx + 1}</td><td>${esc(it.desc)}</td><td class='r'>${Formatters.qty(it.qty)}</td><td>${esc(it.unit)}</td><td class='r'>${Formatters.money(it.rate)}</td><td class='r'>${Formatters.money(it.qty * it.rate)}</td></tr>"
         }.joinToString("")
         val status = if (inv.gstStatus == "filed") "GST Filed ${if (inv.gstFiledDate.isNotBlank()) "(${esc(inv.gstFiledDate)})" else ""}" else "GST Pending"
+        val descBlock = inv.description.takeIf { it.isNotBlank() }?.let { "<p style='margin:6px 0 10px 0;padding:6px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;'><strong>Description:</strong> ${esc(it)}</p>" }.orEmpty()
         val html = headerHtml(company, "TAX INVOICE") +
             "<div style='display:flex;justify-content:space-between;border:1px solid #94a3b8;padding:8px 12px;border-radius:6px;margin-bottom:10px;'>" +
-            "<div><strong>Party:</strong> ${esc(inv.party)}<br/><strong>Project:</strong> ${esc(inv.project.ifBlank { "-" })}</div>" +
-            "<div style='text-align:right;'><strong>No:</strong> ${esc(inv.no)}<br/><strong>Date:</strong> ${esc(inv.date)}<br/><strong>Status:</strong> $status</div></div>" +
+            "<div><strong>Party Name:</strong> ${esc(inv.party)}<br/><strong>Project:</strong> ${esc(inv.project.ifBlank { "-" })}<br/><strong>PO No:</strong> ${esc(inv.poNo.ifBlank { "-" })}</div>" +
+            "<div style='text-align:right;'><strong>Invoice No:</strong> ${esc(inv.no)}<br/><strong>Date:</strong> ${esc(inv.date)}<br/><strong>Status:</strong> $status</div></div>" +
+            descBlock +
             "<table><thead><tr><th>#</th><th>Description</th><th class='r'>Qty</th><th>Unit</th><th class='r'>Rate</th><th class='r'>Amount</th></tr></thead><tbody>$rows</tbody>" +
-            "<tfoot><tr><th colspan='5' class='r'>Subtotal</th><th class='r'>${Formatters.money(inv.subtotal)}</th></tr>" +
+            "<tfoot><tr><th colspan='5' class='r'>Basic Amount (Income)</th><th class='r'>${Formatters.money(inv.subtotal)}</th></tr>" +
             "<tr><th colspan='5' class='r'>GST (${Formatters.qty(inv.gstPct)}%)</th><th class='r'>${Formatters.money(inv.gstAmount)}</th></tr>" +
             "<tr><th colspan='5' class='r'>TDS (${Formatters.qty(inv.tdsPct)}%)</th><th class='r'>-${Formatters.money(inv.tdsAmount)}</th></tr>" +
             "<tr><th colspan='5' class='r'>Retention (${Formatters.qty(inv.retPct)}%)</th><th class='r'>-${Formatters.money(inv.retentionAmount)}</th></tr>" +
@@ -188,22 +207,22 @@ object PrintHelper {
             val dow = Formatters.dayOfWeek(year, month, d)
             "<th class='c ${if (dow == 0) "sun" else ""}' style='font-size:7px;'>${Formatters.dayShortName(dow).take(2)}</th>"
         }
-        var gp = 0; var ga = 0; var gl = 0
+        var gp = 0; var ghd = 0; var ga = 0; var gl = 0
         val rows = staffList.mapIndexed { idx, s ->
-            var p = 0; var a = 0; var l = 0
+            var p = 0; var hd = 0; var a = 0; var l = 0
             val cells = (1..dim).joinToString("") { d ->
                 val ds = Formatters.dateIso(year, month, d)
                 val st = attendance["${ds}_${s.id}"].orEmpty()
-                when (st) { "P" -> p++; "A" -> a++; "L", "HD", "H", "C" -> l++ }
-                val cls = when (st) { "P" -> "p-p"; "A" -> "p-a"; "L" -> "p-l"; else -> if (Formatters.dayOfWeek(year, month, d) == 0) "sun" else "" }
+                when (st) { "P" -> p++; "HD" -> hd++; "A" -> a++; "L", "H", "C" -> l++ }
+                val cls = when (st) { "P" -> "p-p"; "HD" -> "p-l"; "A" -> "p-a"; "L" -> "p-l"; else -> if (Formatters.dayOfWeek(year, month, d) == 0) "sun" else "" }
                 "<td class='c $cls'>$st</td>"
             }
-            gp += p; ga += a; gl += l
-            "<tr><td>${idx + 1}</td><td>${esc(s.name)}</td>$cells<td class='c'><b>$p</b></td><td class='c'><b>$a</b></td><td class='c'>$l</td></tr>"
+            gp += p; ghd += hd; ga += a; gl += l
+            "<tr><td>${idx + 1}</td><td>${esc(s.name)}</td>$cells<td class='c'><b>$p</b></td><td class='c'>$hd</td><td class='c'><b>$a</b></td><td class='c'>$l</td></tr>"
         }.joinToString("")
         val html = headerHtml(company, "MONTHLY ATTENDANCE — ${Formatters.monthShortName(month)} $year") +
-            "<table><thead><tr><th rowspan='2'>#</th><th rowspan='2'>Name</th>$dayHdr<th rowspan='2'>P</th><th rowspan='2'>A</th><th rowspan='2'>L</th></tr><tr>$dowHdr</tr></thead><tbody>$rows</tbody>" +
-            "<tfoot><tr><th colspan='2'>Total</th><th colspan='$dim'></th><th class='c'>$gp</th><th class='c'>$ga</th><th class='c'>$gl</th></tr></tfoot></table>"
+            "<table><thead><tr><th rowspan='2'>#</th><th rowspan='2'>Name</th>$dayHdr<th rowspan='2'>P</th><th rowspan='2'>HD</th><th rowspan='2'>A</th><th rowspan='2'>L</th></tr><tr>$dowHdr</tr></thead><tbody>$rows</tbody>" +
+            "<tfoot><tr><th colspan='2'>Total</th><th colspan='$dim'></th><th class='c'>$gp</th><th class='c'>$ghd</th><th class='c'>$ga</th><th class='c'>$gl</th></tr></tfoot></table>"
         printHtml(context, "Attendance-${Formatters.monthShortName(month)}-$year", html, landscape = true)
     }
 
@@ -215,25 +234,31 @@ object PrintHelper {
         attendance: Map<String, String>,
         landscape: Boolean
     ) {
-        var totalP = 0; var totalA = 0; var totalL = 0
+        var totalP = 0; var totalHd = 0; var totalA = 0; var totalL = 0
         val dows = listOf("S", "M", "T", "W", "T", "F", "S")
         val cards = (1..12).joinToString("") { m ->
             val dim = Formatters.daysInMonth(year, m)
             val firstDow = Formatters.dayOfWeek(year, m, 1)
-            var mp = 0; var ma = 0; var ml = 0
+            var mp = 0; var mhd = 0; var ma = 0; var ml = 0
             val grid = StringBuilder()
             dows.forEach { grid.append("<div><b>$it</b></div>") }
             repeat(firstDow) { grid.append("<div></div>") }
             for (d in 1..dim) {
                 val st = attendance["${Formatters.dateIso(year, m, d)}_${staff.id}"].orEmpty()
-                when (st) { "P" -> { mp++; totalP++ }; "A" -> { ma++; totalA++ }; "L" -> { ml++; totalL++ } }
-                val cls = when (st) { "P" -> "p-p"; "A" -> "p-a"; "L" -> "p-l"; else -> "" }
+                when (st) {
+                    "P" -> { mp++; totalP++ }
+                    "HD" -> { mhd++; totalHd++ }
+                    "A" -> { ma++; totalA++ }
+                    "L" -> { ml++; totalL++ }
+                }
+                val cls = when (st) { "P" -> "p-p"; "HD" -> "p-l"; "A" -> "p-a"; "L" -> "p-l"; else -> "" }
                 grid.append("<div class='$cls' style='padding:1px;border:0.5px solid #e2e8f0;'>$d</div>")
             }
-            "<div class='yr-card'><div class='yr-head'><span>${Formatters.monthShortName(m)} $year</span><span>P:$mp A:$ma L:$ml</span></div><div class='yr-cal'>$grid</div></div>"
+            "<div class='yr-card'><div class='yr-head'><span>${Formatters.monthShortName(m)} $year</span><span>P:$mp HD:$mhd A:$ma L:$ml</span></div><div class='yr-cal'>$grid</div></div>"
         }
         val html = headerHtml(company, "YEARLY ATTENDANCE — ${staff.name} ($year)") +
             "<div class='p-strip'><div class='p-box'><div class='lbl'>Present</div><div class='val'>$totalP</div></div>" +
+            "<div class='p-box'><div class='lbl'>Half-Day</div><div class='val'>$totalHd</div></div>" +
             "<div class='p-box'><div class='lbl'>Absent</div><div class='val'>$totalA</div></div>" +
             "<div class='p-box'><div class='lbl'>Leave</div><div class='val'>$totalL</div></div></div>" +
             "<div class='yr-grid'>$cards</div>"

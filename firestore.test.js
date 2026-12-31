@@ -67,6 +67,9 @@ test("Company profile create, partial update, and cross-user isolation", async (
       companyName: "Metro Fiber Works",
       phone: "9876543210",
       address: "Barasat, Kolkata",
+      gstNo: "19ABCDE1234F1Z5",
+      panNo: "ABCDE1234F",
+      description: "Fiber & Civil Contractor",
       pcModeEnabled: false,
       voiceEnabled: true,
       createdAt: now,
@@ -174,7 +177,40 @@ test("Payments, Invoices, Stock, Dispatches, and Attendance rules", async () => 
       staffName: "Karim Sheikh",
       ownerId: "sup_1",
       amount: 2000,
+      type: "debit",
+      managerName: "Rousan Ali",
       note: "Advance",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    alice.collection("users").doc(ALICE_UID).collection("payments").doc("pay_credit").set({
+      userId: ALICE_UID,
+      date: "2026-12-29",
+      staffId: "staff_1",
+      staffName: "Karim Sheikh",
+      ownerId: "sup_1",
+      amount: 500,
+      type: "credit",
+      managerName: "Rousan Ali",
+      note: "Overtime Bonus",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Reject invalid payment type
+  await assertFails(
+    alice.collection("users").doc(ALICE_UID).collection("payments").doc("pay_bad_type").set({
+      userId: ALICE_UID,
+      date: "2026-12-29",
+      staffId: "staff_1",
+      staffName: "Karim Sheikh",
+      ownerId: "sup_1",
+      amount: 500,
+      type: "invalid",
       createdAt: now,
       updatedAt: now,
     })
@@ -202,6 +238,8 @@ test("Payments, Invoices, Stock, Dispatches, and Attendance rules", async () => 
       date: "2026-12-29",
       party: "East Telecom",
       project: "Barasat Fiber Line",
+      poNo: "PO-2026-091",
+      description: "Underground OFC trenching and duct laying",
       items: [{ desc: "OFC Laying", qty: 2.5, unit: "km", rate: 10000 }],
       gstPct: 18,
       tdsPct: 2,

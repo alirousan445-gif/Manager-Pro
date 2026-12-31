@@ -9,6 +9,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -168,6 +169,9 @@ class BusinessRepository(
         companyName: String,
         phone: String,
         address: String,
+        gstNo: String = "",
+        panNo: String = "",
+        description: String = "",
         pcModeEnabled: Boolean,
         voiceEnabled: Boolean
     ): Result<Unit> {
@@ -183,6 +187,9 @@ class BusinessRepository(
                         "companyName" to cleanName,
                         "phone" to phone.trim().take(40),
                         "address" to address.trim().take(300),
+                        "gstNo" to gstNo.trim().take(40),
+                        "panNo" to panNo.trim().take(40),
+                        "description" to description.trim().take(500),
                         "pcModeEnabled" to pcModeEnabled,
                         "voiceEnabled" to voiceEnabled,
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -195,6 +202,9 @@ class BusinessRepository(
                         "companyName" to cleanName,
                         "phone" to phone.trim().take(40),
                         "address" to address.trim().take(300),
+                        "gstNo" to gstNo.trim().take(40),
+                        "panNo" to panNo.trim().take(40),
+                        "description" to description.trim().take(500),
                         "pcModeEnabled" to pcModeEnabled,
                         "voiceEnabled" to voiceEnabled,
                         "createdAt" to FieldValue.serverTimestamp(),
@@ -346,6 +356,8 @@ class BusinessRepository(
         staffName: String,
         ownerId: String,
         amount: Double,
+        type: String = "debit",
+        managerName: String = "",
         note: String
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
@@ -354,6 +366,7 @@ class BusinessRepository(
         return try {
             require(staffId.isNotBlank()) { "Select a staff member." }
             require(amount > 0.0 && amount <= 1_000_000_000.0) { "Amount must be greater than zero." }
+            val safeType = if (type.equals("credit", ignoreCase = true)) "credit" else "debit"
             val docRef = userDoc(uid).collection("payments").document(docId)
             val fields = mapOf(
                 "date" to date.take(10),
@@ -361,6 +374,8 @@ class BusinessRepository(
                 "staffName" to staffName.trim().ifBlank { "Staff" }.take(120),
                 "ownerId" to ownerId.ifBlank { "own" }.take(128),
                 "amount" to amount,
+                "type" to safeType,
+                "managerName" to managerName.trim().take(120),
                 "note" to note.trim().take(300),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -400,6 +415,8 @@ class BusinessRepository(
         date: String,
         party: String,
         project: String,
+        poNo: String = "",
+        description: String = "",
         items: List<InvoiceItem>,
         gstPct: Double,
         tdsPct: Double,
@@ -428,6 +445,8 @@ class BusinessRepository(
                 "date" to date.take(10),
                 "party" to party.trim().take(160),
                 "project" to project.trim().take(160),
+                "poNo" to poNo.trim().take(80),
+                "description" to description.trim().take(500),
                 "items" to itemMaps,
                 "gstPct" to gstPct.coerceIn(0.0, 100.0),
                 "tdsPct" to tdsPct.coerceIn(0.0, 100.0),
@@ -698,6 +717,24 @@ class BusinessRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, "users/$uid/*")
+            Result.failure(e)
+        }
+    }
+
+    // --- Manual Server Refresh ---
+
+    suspend fun forceRefreshFromServer(): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        return try {
+            val collections = listOf("profile", "staff", "suppliers", "payments", "invoices", "stockItems", "dispatches", "attendance")
+            for (col in collections) {
+                userDoc(uid).collection(col).get(Source.SERVER).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "users/$uid/*")
             Result.failure(e)
         }
     }

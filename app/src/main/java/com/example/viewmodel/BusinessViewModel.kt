@@ -66,21 +66,50 @@ data class BusinessUiData(
 
     fun staffMetricsMap(): Map<String, StaffMetrics> {
         val presentCounts = mutableMapOf<String, Int>()
+        val halfDayCounts = mutableMapOf<String, Int>()
+        val absentCounts = mutableMapOf<String, Int>()
+        val leaveCounts = mutableMapOf<String, Int>()
         attendance.forEach { (key, status) ->
-            if (status == "P") {
-                val staffId = key.substringAfter("_", "")
-                if (staffId.isNotEmpty()) {
-                    presentCounts[staffId] = (presentCounts[staffId] ?: 0) + 1
+            val staffId = key.substringAfter("_", "")
+            if (staffId.isNotEmpty()) {
+                when (status) {
+                    "P" -> presentCounts[staffId] = (presentCounts[staffId] ?: 0) + 1
+                    "HD" -> halfDayCounts[staffId] = (halfDayCounts[staffId] ?: 0) + 1
+                    "A" -> absentCounts[staffId] = (absentCounts[staffId] ?: 0) + 1
+                    "L" -> leaveCounts[staffId] = (leaveCounts[staffId] ?: 0) + 1
                 }
             }
         }
-        val paidTotals = payments.groupBy { it.staffId }.mapValues { (_, list) -> list.sumOf { it.amount } }
+        val debitTotals = payments
+            .filter { !it.type.equals("credit", ignoreCase = true) }
+            .groupBy { it.staffId }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
+        val creditTotals = payments
+            .filter { it.type.equals("credit", ignoreCase = true) }
+            .groupBy { it.staffId }
+            .mapValues { (_, list) -> list.sumOf { it.amount } }
         return staff.associate { s ->
-            val days = presentCounts[s.id] ?: 0
+            val p = presentCounts[s.id] ?: 0
+            val hd = halfDayCounts[s.id] ?: 0
+            val a = absentCounts[s.id] ?: 0
+            val l = leaveCounts[s.id] ?: 0
+            val payableDays = p + (hd * 0.5)
             val rate = effectiveRate(s)
-            val earned = days * rate
-            val paid = paidTotals[s.id] ?: 0.0
-            s.id to StaffMetrics(days = days, rate = rate, earned = earned, paid = paid, due = earned - paid)
+            val earned = payableDays * rate
+            val credit = creditTotals[s.id] ?: 0.0
+            val paid = debitTotals[s.id] ?: 0.0
+            s.id to StaffMetrics(
+                days = payableDays,
+                presentDays = p,
+                halfDays = hd,
+                absentDays = a,
+                leaveDays = l,
+                rate = rate,
+                earned = earned,
+                credit = credit,
+                paid = paid,
+                due = earned + credit - paid
+            )
         }
     }
 
@@ -102,7 +131,7 @@ data class BusinessUiData(
     fun supplierSummaries(metricsMap: Map<String, StaffMetrics>): List<SupplierSummary> {
         return suppliers.map { sup ->
             val members = staff.filter { it.ownerId == sup.id }
-            val earned = members.sumOf { metricsMap[it.id]?.earned ?: 0.0 }
+            val earned = members.sumOf { (metricsMap[it.id]?.earned ?: 0.0) + (metricsMap[it.id]?.credit ?: 0.0) }
             val paid = members.sumOf { metricsMap[it.id]?.paid ?: 0.0 }
             SupplierSummary(
                 supplier = sup,
@@ -120,7 +149,8 @@ data class BusinessUiData(
 
 class BusinessViewModel(
     private val repository: BusinessRepository,
-    val currentUserId: String
+    val currentUserId: String,
+    val currentUserName: String = ""
 ) : ViewModel() {
 
     private val _toast = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -134,6 +164,23 @@ class BusinessViewModel(
 
     private val _logoPathVersion = MutableStateFlow(0)
     val logoPathVersion: StateFlow<Int> = _logoPathVersion.asStateFlow()
+
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    fun refreshData() {
+        if (_isRefreshing.value) return
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                repository.forceRefreshFromServer()
+                    .onSuccess { _toast.tryEmit("Data synced & refreshed!") }
+                    .onFailure { _toast.tryEmit(it.localizedMessage ?: "Refresh failed. Check internet.") }
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
 
     private fun <T> Flow<T>.safeCatch(label: String, fallback: T): Flow<T> =
         this.catch { error ->
@@ -196,9 +243,18 @@ class BusinessViewModel(
 
     // --- Actions ---
 
-    fun saveCompanyProfile(name: String, phone: String, address: String, pcMode: Boolean, voiceEnabled: Boolean) {
+    fun saveCompanyProfile(
+        name: String,
+        phone: String,
+        address: String,
+        gstNo: String,
+        panNo: String,
+        description: String,
+        pcMode: Boolean,
+        voiceEnabled: Boolean
+    ) {
         viewModelScope.launch {
-            repository.saveProfile(name, phone, address, pcMode, voiceEnabled)
+            repository.saveProfile(name, phone, address, gstNo, panNo, description, pcMode, voiceEnabled)
                 .onSuccess { _toast.tryEmit("Company settings saved!") }
                 .onFailure { _toast.tryEmit(it.localizedMessage ?: "Failed to save settings.") }
         }
@@ -208,7 +264,7 @@ class BusinessViewModel(
         val p = uiData.value.profile
         val next = !p.pcModeEnabled
         viewModelScope.launch {
-            repository.saveProfile(p.companyName, p.phone, p.address, next, p.voiceEnabled)
+            repository.saveProfile(p.companyName, p.phone, p.address, p.gstNo, p.panNo, p.description, next, p.voiceEnabled)
                 .onSuccess { _toast.tryEmit(if (next) "PC / Compact Mode ON" else "Standard View ON") }
                 .onFailure { _toast.tryEmit("Could not update display mode.") }
         }
@@ -217,7 +273,7 @@ class BusinessViewModel(
     fun toggleVoiceEnabled(enabled: Boolean) {
         val p = uiData.value.profile
         viewModelScope.launch {
-            repository.saveProfile(p.companyName, p.phone, p.address, p.pcModeEnabled, enabled)
+            repository.saveProfile(p.companyName, p.phone, p.address, p.gstNo, p.panNo, p.description, p.pcModeEnabled, enabled)
         }
     }
 
@@ -268,26 +324,52 @@ class BusinessViewModel(
         }
     }
 
+    fun defaultManagerName(): String =
+        currentUserName.trim()
+            .ifBlank { uiData.value.profile.companyName.trim().takeUnless { it == "My Company" }.orEmpty() }
+            .ifBlank { "Manager" }
+
+    fun announceStaffForPayment(staffName: String) {
+        if (!uiData.value.profile.voiceEnabled || staffName.isBlank()) return
+        val phrase = BengaliWords.paymentSelectAnnouncement(staffName)
+        _speakEvent.tryEmit(phrase.bengali)
+    }
+
     fun savePayment(
         existingId: String?,
         date: String,
         staff: StaffMember,
         amount: Double,
+        type: String = "debit",
+        managerName: String = "",
         note: String
     ) {
         val isEdit = !existingId.isNullOrBlank()
+        val safeType = if (type.equals("credit", ignoreCase = true)) "credit" else "debit"
+        val effectiveManager = managerName.trim().ifBlank { defaultManagerName() }
         viewModelScope.launch {
-            repository.savePayment(existingId, date, staff.id, staff.name, staff.ownerId, amount, note)
+            repository.savePayment(existingId, date, staff.id, staff.name, staff.ownerId, amount, safeType, effectiveManager, note)
                 .onSuccess {
                     if (isEdit) {
                         _toast.tryEmit("Payment updated!")
                     } else {
-                        val phrase = BengaliWords.paymentAnnouncement(amount)
+                        val phrase = BengaliWords.paymentGivenAnnouncement(effectiveManager, staff.name, amount, safeType)
                         val isSup = staff.ownerId.isNotBlank() && staff.ownerId != "own"
+                        val currentMetrics = uiData.value.staffMetricsMap()[staff.id]
+                        val projectedBalance = currentMetrics?.let {
+                            if (safeType == "credit") it.due + amount else it.due - amount
+                        }
                         _celebration.value = PaymentCelebration(
+                            managerName = effectiveManager,
                             recipientName = staff.name,
+                            recipientPhone = staff.phone,
                             isSupplierStaff = isSup,
+                            type = safeType,
                             amount = amount,
+                            date = date,
+                            note = note,
+                            companyName = uiData.value.profile.companyName,
+                            updatedBalance = projectedBalance,
                             bengaliText = phrase.bengali,
                             romanText = phrase.roman
                         )
@@ -314,6 +396,8 @@ class BusinessViewModel(
         date: String,
         party: String,
         project: String,
+        poNo: String,
+        description: String,
         items: List<InvoiceItem>,
         gstPct: Double,
         tdsPct: Double,
@@ -322,7 +406,7 @@ class BusinessViewModel(
         gstFiledDate: String
     ) {
         viewModelScope.launch {
-            repository.saveInvoice(existingId, no, date, party, project, items, gstPct, tdsPct, retPct, gstStatus, gstFiledDate)
+            repository.saveInvoice(existingId, no, date, party, project, poNo, description, items, gstPct, tdsPct, retPct, gstStatus, gstFiledDate)
                 .onSuccess { _toast.tryEmit(if (existingId == null) "Invoice saved!" else "Invoice updated!") }
                 .onFailure { _toast.tryEmit(it.localizedMessage ?: "Failed to save invoice.") }
         }
@@ -397,7 +481,8 @@ class BusinessViewModel(
         val current = uiData.value.attendance["${date}_$staffId"].orEmpty()
         val next = when (current) {
             "" -> "P"
-            "P" -> "A"
+            "P" -> "HD"
+            "HD" -> "A"
             "A" -> "L"
             else -> ""
         }
@@ -447,6 +532,9 @@ class BusinessViewModel(
             put("name", d.profile.companyName)
             put("phone", d.profile.phone)
             put("address", d.profile.address)
+            put("gstNo", d.profile.gstNo)
+            put("panNo", d.profile.panNo)
+            put("description", d.profile.description)
             put("pcModeEnabled", d.profile.pcModeEnabled)
             put("voiceEnabled", d.profile.voiceEnabled)
         })
@@ -470,7 +558,10 @@ class BusinessViewModel(
             d.payments.forEach { p ->
                 put(JSONObject().apply {
                     put("date", p.date); put("staffId", p.staffId); put("staffName", p.staffName)
-                    put("ownerId", p.ownerId); put("amount", p.amount); put("note", p.note)
+                    put("ownerId", p.ownerId); put("amount", p.amount)
+                    put("type", p.type.ifBlank { "debit" })
+                    put("managerName", p.managerName)
+                    put("note", p.note)
                 })
             }
         })
@@ -478,6 +569,7 @@ class BusinessViewModel(
             d.invoices.forEach { inv ->
                 put(JSONObject().apply {
                     put("no", inv.no); put("date", inv.date); put("party", inv.party); put("project", inv.project)
+                    put("poNo", inv.poNo); put("description", inv.description)
                     put("gstPct", inv.gstPct); put("tdsPct", inv.tdsPct); put("retPct", inv.retPct)
                     put("gstStatus", inv.gstStatus); put("gstFiledDate", inv.gstFiledDate)
                     put("items", JSONArray().apply {
@@ -523,6 +615,9 @@ class BusinessViewModel(
                         c.optString("name", "My Company"),
                         c.optString("phone", ""),
                         c.optString("address", ""),
+                        c.optString("gstNo", ""),
+                        c.optString("panNo", ""),
+                        c.optString("description", ""),
                         c.optBoolean("pcModeEnabled", false),
                         c.optBoolean("voiceEnabled", true)
                     )
@@ -571,6 +666,8 @@ class BusinessViewModel(
                             staffName = o.optString("staffName", "Staff"),
                             ownerId = o.optString("ownerId", "own").ifBlank { "own" },
                             amount = amount,
+                            type = o.optString("type", "debit"),
+                            managerName = o.optString("managerName", ""),
                             note = o.optString("note")
                         )
                     }
@@ -599,6 +696,8 @@ class BusinessViewModel(
                                 date = o.optString("date", Formatters.todayIso()),
                                 party = party,
                                 project = o.optString("project"),
+                                poNo = o.optString("poNo"),
+                                description = o.optString("description"),
                                 items = items,
                                 gstPct = o.optDouble("gstPct", 18.0).coerceIn(0.0, 100.0),
                                 tdsPct = o.optDouble("tdsPct", 0.0).coerceIn(0.0, 100.0),

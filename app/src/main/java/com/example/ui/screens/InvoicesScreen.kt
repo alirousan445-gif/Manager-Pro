@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,7 +60,9 @@ import com.example.ui.components.DropdownSelector
 import com.example.ui.components.EditBanner
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.GstStatusPill
+import com.example.ui.components.InvoicePreviewDialog
 import com.example.ui.components.SectionCard
+import com.example.ui.components.TypedConfirmDialog
 import com.example.ui.theme.AmberBright
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldOnContainer
@@ -82,15 +85,28 @@ fun InvoicesScreen(
 ) {
     val context = LocalContext.current
 
+    fun nextInvNo(): String {
+        val maxNum = data.invoices.mapNotNull { inv ->
+            Regex("(\\d+)$").find(inv.no)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        }.maxOrNull() ?: 0
+        return "INV-${maxNum + 1}"
+    }
+
     var editingId by remember { mutableStateOf<String?>(null) }
-    var invNo by remember(data.invoices.size) { mutableStateOf("INV-${data.invoices.size + 1}") }
+    var editingFiledDate by remember { mutableStateOf("") }
+    var invNo by remember(data.invoices.size) { mutableStateOf(nextInvNo()) }
     var invDate by remember { mutableStateOf(Formatters.todayIso()) }
     var party by remember { mutableStateOf("") }
     var project by remember { mutableStateOf("") }
+    var poNo by remember { mutableStateOf("") }
+    var invDescription by remember { mutableStateOf("") }
     var gstPctText by remember { mutableStateOf("18") }
     var tdsPctText by remember { mutableStateOf("0") }
     var retPctText by remember { mutableStateOf("0") }
     var gstStatus by remember { mutableStateOf("pending") }
+    var previewInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
+    var pendingEdit by remember { mutableStateOf<InvoiceRecord?>(null) }
+    var pendingDelete by remember { mutableStateOf<InvoiceRecord?>(null) }
 
     var itemDesc by remember { mutableStateOf("") }
     var itemQtyText by remember { mutableStateOf("1") }
@@ -103,17 +119,90 @@ fun InvoicesScreen(
     val retPct = retPctText.toDoubleOrNull() ?: 0.0
     val totals = calcInvoiceTotals(draftItems, gstPct, tdsPct, retPct)
 
+    fun buildDraftRecord(): InvoiceRecord = InvoiceRecord(
+        no = invNo.ifBlank { "DRAFT" },
+        date = invDate,
+        party = party.ifBlank { "-" },
+        project = project,
+        poNo = poNo,
+        description = invDescription,
+        items = draftItems.toList(),
+        gstPct = gstPct, tdsPct = tdsPct, retPct = retPct,
+        subtotal = totals.subtotal, gstAmount = totals.gstAmount,
+        tdsAmount = totals.tdsAmount, retentionAmount = totals.retentionAmount,
+        netTotal = totals.netTotal, gstStatus = gstStatus,
+        gstFiledDate = if (gstStatus == "filed") editingFiledDate.ifBlank { Formatters.todayIso() } else ""
+    )
+
     fun resetForm() {
         editingId = null
-        invNo = "INV-${data.invoices.size + 1}"
+        editingFiledDate = ""
+        invNo = nextInvNo()
         invDate = Formatters.todayIso()
         party = ""
         project = ""
+        poNo = ""
+        invDescription = ""
         gstPctText = "18"
         tdsPctText = "0"
         retPctText = "0"
         gstStatus = "pending"
+        itemDesc = ""
+        itemQtyText = "1"
+        itemRateText = "0"
         draftItems.clear()
+    }
+
+    pendingEdit?.let { inv ->
+        TypedConfirmDialog(
+            keyword = "EDIT",
+            title = "Edit Invoice ${inv.no}",
+            message = "Edit saved invoice ${inv.no} for ${inv.party}?",
+            confirmLabel = "Unlock Edit",
+            isDestructive = false,
+            onConfirm = {
+                editingId = inv.id
+                editingFiledDate = inv.gstFiledDate
+                invNo = inv.no
+                invDate = inv.date
+                party = inv.party
+                project = inv.project
+                poNo = inv.poNo
+                invDescription = inv.description
+                gstPctText = Formatters.qty(inv.gstPct)
+                tdsPctText = Formatters.qty(inv.tdsPct)
+                retPctText = Formatters.qty(inv.retPct)
+                gstStatus = inv.gstStatus
+                draftItems.clear()
+                draftItems.addAll(inv.items)
+                pendingEdit = null
+            },
+            onDismiss = { pendingEdit = null }
+        )
+    }
+
+    pendingDelete?.let { inv ->
+        TypedConfirmDialog(
+            keyword = "DELETE",
+            title = "Delete Invoice ${inv.no}",
+            message = "Permanently delete invoice ${inv.no} for ${inv.party} (${Formatters.money(inv.netTotal)})?",
+            confirmLabel = "Delete Invoice",
+            isDestructive = true,
+            onConfirm = {
+                if (editingId == inv.id) resetForm()
+                viewModel.deleteInvoice(inv.id)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null }
+        )
+    }
+
+    previewInvoice?.let { inv ->
+        InvoicePreviewDialog(
+            invoice = inv,
+            data = data,
+            onDismiss = { previewInvoice = null }
+        )
     }
 
     LazyColumn(
@@ -155,14 +244,34 @@ fun InvoicesScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().testTag("invoice_party_input")
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = project,
+                            onValueChange = { project = it },
+                            label = { Text("Project Name") },
+                            placeholder = { Text("e.g. Barasat Fiber Line") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = poNo,
+                            onValueChange = { poNo = it },
+                            label = { Text("PO No") },
+                            placeholder = { Text("e.g. PO-2026-01") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("invoice_po_input")
+                        )
+                    }
                     OutlinedTextField(
-                        value = project,
-                        onValueChange = { project = it },
-                        label = { Text("Project Name") },
-                        placeholder = { Text("e.g. Barasat Fiber Line") },
-                        singleLine = true,
+                        value = invDescription,
+                        onValueChange = { invDescription = it },
+                        label = { Text("Description / Work Summary") },
+                        placeholder = { Text("Optional invoice description or notes") },
+                        maxLines = 2,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("invoice_description_input")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -276,7 +385,10 @@ fun InvoicesScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(data.profile.companyName, style = MaterialTheme.typography.titleMedium, color = IndigoPrimary)
                             Text("Party: ${party.ifBlank { "-" }} • Project: ${project.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("No: $invNo • $invDate", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("No: $invNo • $invDate${if (poNo.isNotBlank()) " • PO: $poNo" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (invDescription.isNotBlank()) {
+                                Text(invDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         GstStatusPill(filed = gstStatus == "filed")
                     }
@@ -302,7 +414,7 @@ fun InvoicesScreen(
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    InvoiceTotalRow("Subtotal", Formatters.money(totals.subtotal))
+                    InvoiceTotalRow("Basic Amount (Income)", Formatters.money(totals.subtotal))
                     InvoiceTotalRow("GST (${Formatters.qty(gstPct)}%)", Formatters.money(totals.gstAmount))
                     InvoiceTotalRow("TDS (${Formatters.qty(tdsPct)}%)", "-${Formatters.money(totals.tdsAmount)}", RoseOnContainer)
                     InvoiceTotalRow("Retention (${Formatters.qty(retPct)}%)", "-${Formatters.money(totals.retentionAmount)}", RoseOnContainer)
@@ -319,14 +431,14 @@ fun InvoicesScreen(
                         Text(Formatters.money(totals.netTotal), style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.ExtraBold), color = IndigoPrimary)
                     }
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
                                 if (party.isBlank() || draftItems.isEmpty()) return@Button
+                                val filedDate = if (gstStatus == "filed") editingFiledDate.ifBlank { Formatters.todayIso() } else ""
                                 viewModel.saveInvoice(
-                                    editingId, invNo, invDate, party, project, draftItems.toList(),
-                                    gstPct, tdsPct, retPct, gstStatus,
-                                    if (gstStatus == "filed") Formatters.todayIso() else ""
+                                    editingId, invNo, invDate, party, project, poNo, invDescription, draftItems.toList(),
+                                    gstPct, tdsPct, retPct, gstStatus, filedDate
                                 )
                                 resetForm()
                             },
@@ -338,21 +450,14 @@ fun InvoicesScreen(
                             Text(if (editingId == null) "Save Invoice" else "Update Invoice")
                         }
                         OutlinedButton(
-                            onClick = {
-                                val draft = InvoiceRecord(
-                                    no = invNo.ifBlank { "DRAFT" },
-                                    date = invDate,
-                                    party = party.ifBlank { "-" },
-                                    project = project,
-                                    items = draftItems.toList(),
-                                    gstPct = gstPct, tdsPct = tdsPct, retPct = retPct,
-                                    subtotal = totals.subtotal, gstAmount = totals.gstAmount,
-                                    tdsAmount = totals.tdsAmount, retentionAmount = totals.retentionAmount,
-                                    netTotal = totals.netTotal, gstStatus = gstStatus,
-                                    gstFiledDate = if (gstStatus == "filed") Formatters.todayIso() else ""
-                                )
-                                PrintHelper.printInvoice(context, data.profile, draft)
-                            },
+                            onClick = { previewInvoice = buildDraftRecord() },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp).testTag("preview_draft_invoice_button")
+                        ) {
+                            Icon(Icons.Default.Visibility, contentDescription = "Preview invoice", modifier = Modifier.size(18.dp))
+                        }
+                        OutlinedButton(
+                            onClick = { PrintHelper.printInvoice(context, data.profile, buildDraftRecord()) },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
@@ -379,7 +484,8 @@ fun InvoicesScreen(
             Card(
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().clickable { previewInvoice = inv }
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -390,10 +496,22 @@ fun InvoicesScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${inv.no} • ${inv.party}", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "${inv.date}${if (inv.project.isNotBlank()) " • ${inv.project}" else ""}",
+                                listOfNotNull(
+                                    inv.date,
+                                    inv.project.takeIf { it.isNotBlank() },
+                                    inv.poNo.takeIf { it.isNotBlank() }?.let { "PO: $it" }
+                                ).joinToString(" • "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (inv.description.isNotBlank()) {
+                                Text(
+                                    inv.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                         BoxClickablePill(filed = inv.gstStatus == "filed") {
                             viewModel.toggleInvoiceGst(inv)
@@ -401,7 +519,7 @@ fun InvoicesScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Sub ${Formatters.money(inv.subtotal)} • GST ${Formatters.money(inv.gstAmount)} • TDS ${Formatters.money(inv.tdsAmount)} • Ret ${Formatters.money(inv.retentionAmount)}",
+                        "Basic ${Formatters.money(inv.subtotal)} • GST ${Formatters.money(inv.gstAmount)} • TDS ${Formatters.money(inv.tdsAmount)} • Ret ${Formatters.money(inv.retentionAmount)}",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -416,25 +534,16 @@ fun InvoicesScreen(
                             color = EmeraldOnContainer
                         )
                         Row {
+                            IconButton(onClick = { previewInvoice = inv }) {
+                                Icon(Icons.Default.Visibility, contentDescription = "Preview invoice", tint = IndigoPrimary, modifier = Modifier.size(19.dp))
+                            }
                             IconButton(onClick = { PrintHelper.printInvoice(context, data.profile, inv) }) {
                                 Icon(Icons.Default.Print, contentDescription = "Print invoice", tint = TealAccent, modifier = Modifier.size(19.dp))
                             }
-                            IconButton(onClick = {
-                                editingId = inv.id
-                                invNo = inv.no
-                                invDate = inv.date
-                                party = inv.party
-                                project = inv.project
-                                gstPctText = Formatters.qty(inv.gstPct)
-                                tdsPctText = Formatters.qty(inv.tdsPct)
-                                retPctText = Formatters.qty(inv.retPct)
-                                gstStatus = inv.gstStatus
-                                draftItems.clear()
-                                draftItems.addAll(inv.items)
-                            }) {
+                            IconButton(onClick = { pendingEdit = inv }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit invoice", tint = IndigoPrimary, modifier = Modifier.size(19.dp))
                             }
-                            IconButton(onClick = { viewModel.deleteInvoice(inv.id) }) {
+                            IconButton(onClick = { pendingDelete = inv }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete invoice", tint = RoseError, modifier = Modifier.size(19.dp))
                             }
                         }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.StaffMember
+import com.example.data.Supplier
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.GradientKpiCard
 import com.example.ui.components.OwnerBadge
@@ -50,7 +53,11 @@ import com.example.ui.components.RoseOrEmeraldPill
 import com.example.ui.components.SearchInputBar
 import com.example.ui.components.SectionCard
 import com.example.ui.components.StaffAvatarChip
+import com.example.ui.components.StaffDirectoryDialog
+import com.example.ui.components.StaffProfileDialog
 import com.example.ui.components.SummaryMetricBox
+import com.example.ui.components.SupplierDirectoryDialog
+import com.example.ui.components.SupplierProfileDialog
 import com.example.ui.theme.AmberBright
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.CyanAccent
@@ -78,10 +85,15 @@ import com.example.viewmodel.BusinessUiData
 @Composable
 fun DashboardScreen(
     data: BusinessUiData,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPayStaff: ((StaffMember) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
+    var showStaffDirectory by remember { mutableStateOf(false) }
+    var showSupplierDirectory by remember { mutableStateOf(false) }
+    var selectedStaff by remember { mutableStateOf<StaffMember?>(null) }
+    var selectedSupplier by remember { mutableStateOf<Supplier?>(null) }
     val today = remember { Formatters.todayIso() }
     val metricsMap = remember(data.staff, data.suppliers, data.payments, data.attendance) { data.staffMetricsMap() }
     val projSummaries = remember(data.invoices) { data.projectTaxSummaries() }
@@ -99,6 +111,9 @@ fun DashboardScreen(
         if (m.due > 0) totalPayable += m.due else if (m.due < 0) totalReceivable += -m.due
     }
     val todayPresent = data.staff.count { data.attendance["${today}_${it.id}"] == "P" }
+    val todayHalfDay = data.staff.count { data.attendance["${today}_${it.id}"] == "HD" }
+    val todayAbsent = data.staff.count { data.attendance["${today}_${it.id}"] == "A" }
+    val totalIncomeBasic = data.invoices.sumOf { it.subtotal }
     val totalGst = data.invoices.sumOf { it.gstAmount }
     val totalTds = data.invoices.sumOf { it.tdsAmount }
     val totalRet = data.invoices.sumOf { it.retentionAmount }
@@ -117,12 +132,58 @@ fun DashboardScreen(
     val filteredProj = projSummaries.filter { q.isEmpty() || it.project.lowercase().contains(q) }
     val filteredSup = supSummaries.filter { q.isEmpty() || it.supplier.name.lowercase().contains(q) }
 
+    selectedStaff?.let { st ->
+        val m = metricsMap[st.id] ?: com.example.data.StaffMetrics(0.0, rate = st.rate, earned = 0.0, paid = 0.0, due = 0.0)
+        StaffProfileDialog(
+            staff = st,
+            data = data,
+            metrics = m,
+            onDismiss = { selectedStaff = null },
+            onPayClick = onPayStaff
+        )
+    }
+    selectedSupplier?.let { sup ->
+        SupplierProfileDialog(
+            supplier = sup,
+            data = data,
+            metricsMap = metricsMap,
+            onDismiss = { selectedSupplier = null },
+            onStaffClick = { member ->
+                selectedSupplier = null
+                selectedStaff = member
+            }
+        )
+    }
+    if (showStaffDirectory) {
+        StaffDirectoryDialog(
+            data = data,
+            metricsMap = metricsMap,
+            onDismiss = { showStaffDirectory = false },
+            onStaffClick = { st ->
+                showStaffDirectory = false
+                selectedStaff = st
+            }
+        )
+    }
+    if (showSupplierDirectory) {
+        SupplierDirectoryDialog(
+            data = data,
+            metricsMap = metricsMap,
+            onDismiss = { showSupplierDirectory = false },
+            onSupplierClick = { sup ->
+                showSupplierDirectory = false
+                selectedSupplier = sup
+            }
+        )
+    }
+
     val kpis = listOf(
-        KpiSpec("Total Staff", data.staff.size.toString(), "Own: $ownStaffCount | Sup: $supStaffCount", Icons.Default.Groups, listOf(IndigoPrimary, CyanAccent)),
-        KpiSpec("Total Suppliers", data.suppliers.size.toString(), "Active groups", Icons.Default.LocalShipping, listOf(IndigoRich, IndigoLight)),
+        KpiSpec("Total Staff", data.staff.size.toString(), "Tap for list • Own: $ownStaffCount | Sup: $supStaffCount", Icons.Default.Groups, listOf(IndigoPrimary, CyanAccent)) { showStaffDirectory = true },
+        KpiSpec("Total Suppliers", data.suppliers.size.toString(), "Tap for details", Icons.Default.LocalShipping, listOf(IndigoRich, IndigoLight)) { showSupplierDirectory = true },
+        KpiSpec("Income (Basic)", Formatters.money(totalIncomeBasic), "${data.invoices.size} invoices basic amt", Icons.Default.TrendingDown, listOf(EmeraldSuccess, EmeraldBright)),
         KpiSpec("Total Payable", Formatters.money(totalPayable), "I have to pay", Icons.Default.TrendingUp, listOf(RoseError, RoseOrange)),
-        KpiSpec("Total Receivable", Formatters.money(totalReceivable), "Advance given", Icons.Default.TrendingDown, listOf(EmeraldSuccess, TealBright)),
-        KpiSpec("Today Present", todayPresent.toString(), today, Icons.Default.CalendarToday, listOf(AmberWarning, AmberBright)),
+        KpiSpec("Total Receivable", Formatters.money(totalReceivable), "Advance given", Icons.Default.AccountBalanceWallet, listOf(TealAccent, TealBright)),
+        KpiSpec("Today Attend", "P:$todayPresent", "HD:$todayHalfDay | A:$todayAbsent • $today", Icons.Default.CalendarToday, listOf(AmberWarning, AmberBright)),
         KpiSpec("Total GST", Formatters.money(totalGst), "Filed: $filedCount | Pending: $pendingCount", Icons.Default.ReceiptLong, listOf(VioletAccent, PinkAccent)),
         KpiSpec("Total TDS", Formatters.money(totalTds), "Tax deducted", Icons.Default.AccountBalanceWallet, listOf(SlateMid, SlateMuted)),
         KpiSpec("Total Retention", Formatters.money(totalRet), "Held amount", Icons.Default.Savings, listOf(IndigoDeep, IndigoPrimary))
@@ -168,7 +229,7 @@ fun DashboardScreen(
         // Responsive KPI grid
         item {
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val cols = if (maxWidth >= 700.dp || data.profile.pcModeEnabled && maxWidth >= 520.dp) 4 else 2
+                val cols = if (maxWidth >= 680.dp || (data.profile.pcModeEnabled && maxWidth >= 520.dp)) 3 else 2
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     kpis.chunked(cols).forEach { rowItems ->
                         Row(
@@ -182,7 +243,8 @@ fun DashboardScreen(
                                     subLabel = kpi.sub,
                                     icon = kpi.icon,
                                     gradientColors = kpi.colors,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    onClick = kpi.onClick
                                 )
                             }
                             repeat(cols - rowItems.size) {
@@ -238,6 +300,7 @@ fun DashboardScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { selectedStaff = s }
                                 .padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -248,7 +311,7 @@ fun DashboardScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OwnerBadge(data.ownerName(s.ownerId), data.isSupplierStaff(s.ownerId))
                                     Text(
-                                        text = "${m.days}d • Earned ${Formatters.money(m.earned)}",
+                                        text = "${Formatters.qty(m.days)}d • Cr ${Formatters.money(m.earned + m.credit)} • Dr ${Formatters.money(m.paid)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -289,6 +352,7 @@ fun DashboardScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { selectedStaff = s }
                                 .padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -345,7 +409,7 @@ fun DashboardScreen(
                             }
                             Spacer(Modifier.height(3.dp))
                             Text(
-                                "Sub ${Formatters.money(p.subtotal)} • GST ${Formatters.money(p.gst)} • TDS ${Formatters.money(p.tds)} • Ret ${Formatters.money(p.retention)}",
+                                "Basic ${Formatters.money(p.subtotal)} • GST ${Formatters.money(p.gst)} • TDS ${Formatters.money(p.tds)} • Ret ${Formatters.money(p.retention)}",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -374,6 +438,7 @@ fun DashboardScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable { selectedSupplier = s.supplier }
                                 .padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -381,7 +446,7 @@ fun DashboardScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(s.supplier.name, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "${s.staffCount} staff • Earned ${Formatters.money(s.earned)} • Paid ${Formatters.money(s.paid)}",
+                                    "${s.staffCount} staff • Cr ${Formatters.money(s.earned)} • Dr ${Formatters.money(s.paid)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -408,7 +473,8 @@ private data class KpiSpec(
     val value: String,
     val sub: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
-    val colors: List<Color>
+    val colors: List<Color>,
+    val onClick: (() -> Unit)? = null
 )
 
 @Composable

@@ -47,6 +47,9 @@ service cloud.firestore {
         data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120 &&
         isOptString(data, 'phone', 40) &&
         isOptString(data, 'address', 300) &&
+        isOptString(data, 'gstNo', 40) &&
+        isOptString(data, 'panNo', 40) &&
+        isOptString(data, 'description', 500) &&
         data.pcModeEnabled is bool &&
         data.voiceEnabled is bool &&
         isValidTimestamp(data.createdAt) &&
@@ -83,6 +86,8 @@ service cloud.firestore {
         data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 120 &&
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+        (!('type' in data) || (data.type is string && data.type in ['debit', 'credit'])) &&
+        isOptString(data, 'managerName', 120) &&
         isOptString(data, 'note', 300) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -94,6 +99,8 @@ service cloud.firestore {
         isValidDateStr(data.date) &&
         data.party is string && data.party.size() >= 1 && data.party.size() <= 160 &&
         isOptString(data, 'project', 160) &&
+        isOptString(data, 'poNo', 80) &&
+        isOptString(data, 'description', 500) &&
         data.items is list && data.items.size() <= 50 &&
         (data.items.size() == 0 || data.items[0] is map) &&
         data.gstPct is number && data.gstPct >= 0 && data.gstPct <= 100 &&
@@ -149,13 +156,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(docId);
         allow create: if isOwner(userId) && isValidId(docId) &&
           incoming().keys().hasAll(['userId', 'companyName', 'pcModeEnabled', 'voiceEnabled', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'companyName', 'phone', 'address', 'pcModeEnabled', 'voiceEnabled', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'companyName', 'phone', 'address', 'gstNo', 'panNo', 'description', 'pcModeEnabled', 'voiceEnabled', 'createdAt', 'updatedAt']) &&
           isValidCompanyProfile(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(docId) &&
           isValidCompanyProfile(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'phone', 'address', 'pcModeEnabled', 'voiceEnabled', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'phone', 'address', 'gstNo', 'panNo', 'description', 'pcModeEnabled', 'voiceEnabled', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(docId);
       }
 
@@ -194,13 +201,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(paymentId);
         allow create: if isOwner(userId) && isValidId(paymentId) &&
           incoming().keys().hasAll(['userId', 'date', 'staffId', 'staffName', 'ownerId', 'amount', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'date', 'staffId', 'staffName', 'ownerId', 'amount', 'note', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'date', 'staffId', 'staffName', 'ownerId', 'amount', 'type', 'managerName', 'note', 'createdAt', 'updatedAt']) &&
           isValidPaymentRecord(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(paymentId) &&
           isValidPaymentRecord(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'staffId', 'staffName', 'ownerId', 'amount', 'note', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'staffId', 'staffName', 'ownerId', 'amount', 'type', 'managerName', 'note', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(paymentId);
       }
 
@@ -209,13 +216,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(invoiceId);
         allow create: if isOwner(userId) && isValidId(invoiceId) &&
           incoming().keys().hasAll(['userId', 'no', 'date', 'party', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'no', 'date', 'party', 'project', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'no', 'date', 'party', 'project', 'poNo', 'description', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'createdAt', 'updatedAt']) &&
           isValidInvoiceRecord(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(invoiceId) &&
           isValidInvoiceRecord(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['no', 'date', 'party', 'project', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['no', 'date', 'party', 'project', 'poNo', 'description', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(invoiceId);
       }
 

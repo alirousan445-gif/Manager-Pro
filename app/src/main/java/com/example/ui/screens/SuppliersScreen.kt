@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.StaffMember
 import com.example.data.StaffMetrics
 import com.example.data.Supplier
 import com.example.ui.components.DueAmountText
@@ -51,6 +53,9 @@ import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.SearchInputBar
 import com.example.ui.components.SectionCard
 import com.example.ui.components.StaffAvatarChip
+import com.example.ui.components.StaffProfileDialog
+import com.example.ui.components.SupplierProfileDialog
+import com.example.ui.components.TypedConfirmDialog
 import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.PinkAccent
@@ -66,10 +71,13 @@ import com.example.viewmodel.BusinessViewModel
 fun SuppliersScreen(
     data: BusinessUiData,
     viewModel: BusinessViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPayStaff: ((StaffMember) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val metricsMap = remember(data.staff, data.suppliers, data.payments, data.attendance) { data.staffMetricsMap() }
+    var selectedSupplier by remember { mutableStateOf<Supplier?>(null) }
+    var selectedStaff by remember { mutableStateOf<StaffMember?>(null) }
 
     var editingId by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
@@ -78,6 +86,8 @@ fun SuppliersScreen(
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
+    var pendingEdit by remember { mutableStateOf<Supplier?>(null) }
+    var pendingDelete by remember { mutableStateOf<Supplier?>(null) }
 
     fun resetForm() {
         editingId = null
@@ -91,6 +101,65 @@ fun SuppliersScreen(
     val q = search.trim().lowercase()
     val filtered = data.suppliers.filter { s ->
         q.isEmpty() || "${s.name} ${s.item} ${s.phone} ${s.address}".lowercase().contains(q)
+    }
+
+    pendingEdit?.let { sup ->
+        TypedConfirmDialog(
+            keyword = "EDIT",
+            title = "Edit Supplier",
+            message = "Edit details for supplier ${sup.name}?",
+            confirmLabel = "Unlock Edit",
+            isDestructive = false,
+            onConfirm = {
+                editingId = sup.id
+                name = sup.name
+                category = sup.item
+                defaultRateText = Formatters.qty(sup.defaultRate)
+                phone = sup.phone
+                address = sup.address
+                pendingEdit = null
+            },
+            onDismiss = { pendingEdit = null }
+        )
+    }
+
+    pendingDelete?.let { sup ->
+        TypedConfirmDialog(
+            keyword = "DELETE",
+            title = "Delete Supplier",
+            message = "Permanently delete supplier ${sup.name}?",
+            confirmLabel = "Delete Supplier",
+            isDestructive = true,
+            onConfirm = {
+                if (editingId == sup.id) resetForm()
+                viewModel.deleteSupplier(sup.id)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null }
+        )
+    }
+
+    selectedSupplier?.let { sup ->
+        SupplierProfileDialog(
+            supplier = sup,
+            data = data,
+            metricsMap = metricsMap,
+            onDismiss = { selectedSupplier = null },
+            onStaffClick = { member ->
+                selectedSupplier = null
+                selectedStaff = member
+            }
+        )
+    }
+    selectedStaff?.let { st ->
+        val m = metricsMap[st.id] ?: StaffMetrics(0.0, rate = st.rate, earned = 0.0, credit = 0.0, paid = 0.0, due = 0.0)
+        StaffProfileDialog(
+            staff = st,
+            data = data,
+            metrics = m,
+            onDismiss = { selectedStaff = null },
+            onPayClick = onPayStaff
+        )
     }
 
     LazyColumn(
@@ -194,13 +263,14 @@ fun SuppliersScreen(
         } else {
             items(filtered, key = { it.id }) { sup ->
                 val members = data.staff.filter { it.ownerId == sup.id }
-                val totalEarned = members.sumOf { metricsMap[it.id]?.earned ?: 0.0 }
+                val totalEarned = members.sumOf { (metricsMap[it.id]?.earned ?: 0.0) + (metricsMap[it.id]?.credit ?: 0.0) }
                 val totalPaid = members.sumOf { metricsMap[it.id]?.paid ?: 0.0 }
                 val totalDue = totalEarned - totalPaid
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, VioletAccent.copy(alpha = 0.35f))
+                    border = BorderStroke(1.dp, VioletAccent.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth().clickable { selectedSupplier = sup }
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(
@@ -246,8 +316,8 @@ fun SuppliersScreen(
                             Row {
                                 IconButton(onClick = {
                                     val htmlRows = members.joinToString("") { s ->
-                                        val m = metricsMap[s.id] ?: StaffMetrics(0, s.rate, 0.0, 0.0, 0.0)
-                                        "<tr><td>${s.name}</td><td>${s.role}</td><td class='r'>${m.days}</td><td class='r'>${Formatters.money(m.earned)}</td><td class='r'>${Formatters.money(m.paid)}</td><td class='r'>${Formatters.money(m.due)}</td></tr>"
+                                        val m = metricsMap[s.id] ?: StaffMetrics(0.0, rate = s.rate, earned = 0.0, paid = 0.0, due = 0.0)
+                                        "<tr><td>${s.name}</td><td>${s.role}</td><td class='r'>${Formatters.qty(m.days)}</td><td class='r'>${Formatters.money(m.earned)}</td><td class='r'>${Formatters.money(m.paid)}</td><td class='r'>${Formatters.money(m.due)}</td></tr>"
                                     }
                                     PrintHelper.printHtml(
                                         context,
@@ -257,17 +327,10 @@ fun SuppliersScreen(
                                 }) {
                                     Icon(Icons.Default.Print, contentDescription = "Print supplier ledger", tint = TealAccent, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = {
-                                    editingId = sup.id
-                                    name = sup.name
-                                    category = sup.item
-                                    defaultRateText = Formatters.qty(sup.defaultRate)
-                                    phone = sup.phone
-                                    address = sup.address
-                                }) {
+                                IconButton(onClick = { pendingEdit = sup }) {
                                     Icon(Icons.Default.Edit, contentDescription = "Edit supplier", tint = IndigoPrimary, modifier = Modifier.size(20.dp))
                                 }
-                                IconButton(onClick = { viewModel.deleteSupplier(sup.id) }) {
+                                IconButton(onClick = { pendingDelete = sup }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete supplier", tint = RoseError, modifier = Modifier.size(20.dp))
                                 }
                             }
@@ -275,18 +338,19 @@ fun SuppliersScreen(
                         if (members.isNotEmpty()) {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                             members.forEach { member ->
-                                val mm = metricsMap[member.id] ?: StaffMetrics(0, member.rate, 0.0, 0.0, 0.0)
+                                val mm = metricsMap[member.id] ?: StaffMetrics(0.0, rate = member.rate, earned = 0.0, paid = 0.0, due = 0.0)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
+                                        .clickable { selectedStaff = member }
+                                        .padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         StaffAvatarChip(member.name, isSupplier = true)
                                         Text(
-                                            "${mm.days}d • Rate ${Formatters.money(mm.rate)} • Paid ${Formatters.money(mm.paid)}",
+                                            "P:${mm.presentDays} HD:${mm.halfDays} A:${mm.absentDays} • Rate ${Formatters.money(mm.rate)} • Paid ${Formatters.money(mm.paid)}",
                                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

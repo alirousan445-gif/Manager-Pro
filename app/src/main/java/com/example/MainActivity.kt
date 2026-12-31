@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Laptop
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -176,6 +177,7 @@ private fun AppRoot() {
         key(user.uid) {
             BusinessManagerShell(
                 currentUserId = user.uid,
+                currentUserName = user.displayName ?: user.email?.substringBefore("@").orEmpty(),
                 onSignedOut = { currentUser = null }
             )
         }
@@ -186,6 +188,7 @@ private fun AppRoot() {
 @Composable
 private fun BusinessManagerShell(
     currentUserId: String,
+    currentUserName: String,
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -197,7 +200,7 @@ private fun BusinessManagerShell(
                 val app = checkNotNull(this[APPLICATION_KEY]) { "APPLICATION_KEY missing" }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                BusinessViewModel(BusinessRepository(db), currentUserId)
+                BusinessViewModel(BusinessRepository(db), currentUserId, currentUserName)
             }
         }
     )
@@ -205,8 +208,10 @@ private fun BusinessManagerShell(
     val data by viewModel.uiData.collectAsStateWithLifecycle()
     val celebration by viewModel.celebration.collectAsStateWithLifecycle()
     val logoVersion by viewModel.logoPathVersion.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(AppTab.Dashboard) }
+    var payTargetStaffId by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -278,13 +283,44 @@ private fun BusinessManagerShell(
                     val maxContentWidth = if (data.profile.pcModeEnabled || isExpanded) 1280.dp else 720.dp
                     Box(modifier = Modifier.fillMaxSize().widthIn(max = maxContentWidth)) {
                         when (activeTab) {
-                            AppTab.Dashboard -> DashboardScreen(data)
-                            AppTab.Staff -> StaffScreen(data, viewModel)
-                            AppTab.Suppliers -> SuppliersScreen(data, viewModel)
-                            AppTab.Payments -> PaymentsScreen(data, viewModel)
+                            AppTab.Dashboard -> DashboardScreen(
+                                data = data,
+                                onPayStaff = { st ->
+                                    payTargetStaffId = st.id
+                                    activeTab = AppTab.Payments
+                                }
+                            )
+                            AppTab.Staff -> StaffScreen(
+                                data = data,
+                                viewModel = viewModel,
+                                onPayStaff = { st ->
+                                    payTargetStaffId = st.id
+                                    activeTab = AppTab.Payments
+                                }
+                            )
+                            AppTab.Suppliers -> SuppliersScreen(
+                                data = data,
+                                viewModel = viewModel,
+                                onPayStaff = { st ->
+                                    payTargetStaffId = st.id
+                                    activeTab = AppTab.Payments
+                                }
+                            )
+                            AppTab.Payments -> PaymentsScreen(
+                                data = data,
+                                viewModel = viewModel,
+                                initialStaffId = payTargetStaffId
+                            )
                             AppTab.Invoices -> InvoicesScreen(data, viewModel)
                             AppTab.Stock -> StockScreen(data, viewModel)
-                            AppTab.Attendance -> AttendanceScreen(data, viewModel)
+                            AppTab.Attendance -> AttendanceScreen(
+                                data = data,
+                                viewModel = viewModel,
+                                onPayStaff = { st ->
+                                    payTargetStaffId = st.id
+                                    activeTab = AppTab.Payments
+                                }
+                            )
                             AppTab.Settings -> SettingsScreen(data, viewModel, logoVersion, onSignedOut)
                         }
                     }
@@ -341,6 +377,25 @@ private fun BusinessManagerShell(
                                 }
                             },
                             actions = {
+                                IconButton(
+                                    onClick = { viewModel.refreshData() },
+                                    enabled = !isRefreshing,
+                                    modifier = Modifier.testTag("topbar_refresh_button")
+                                ) {
+                                    if (isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = Color.White,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = "Refresh data",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
                                 IconButton(
                                     onClick = { viewModel.togglePcMode() },
                                     modifier = Modifier.testTag("topbar_pc_toggle")
@@ -510,6 +565,25 @@ private fun BusinessManagerShell(
                                 }
                             },
                             actions = {
+                                IconButton(
+                                    onClick = { viewModel.refreshData() },
+                                    enabled = !isRefreshing,
+                                    modifier = Modifier.testTag("topbar_refresh_button_mobile")
+                                ) {
+                                    if (isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            color = Color.White,
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Default.Refresh,
+                                            contentDescription = "Refresh data",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
                                 IconButton(
                                     onClick = { activeTab = AppTab.Settings },
                                     modifier = Modifier.testTag("topbar_settings_button")

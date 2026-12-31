@@ -45,11 +45,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.STOCK_UNITS
+import com.example.data.StockDispatch
+import com.example.data.StockItem
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.SectionCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.TypedConfirmDialog
 import com.example.ui.theme.AmberBright
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldContainer
@@ -86,8 +89,40 @@ fun StockScreen(
     var dspToLoc by remember { mutableStateOf("") }
     var dspProject by remember { mutableStateOf("") }
     var dspNote by remember { mutableStateOf("") }
+    var pendingDeleteItem by remember { mutableStateOf<StockItem?>(null) }
+    var pendingDeleteDispatch by remember { mutableStateOf<StockDispatch?>(null) }
 
     val activeItem = data.stockItems.find { it.id == selectedItemId } ?: data.stockItems.firstOrNull()
+
+    pendingDeleteItem?.let { item ->
+        TypedConfirmDialog(
+            keyword = "DELETE",
+            title = "Delete Stock Item",
+            message = "Permanently delete stock item ${item.name}?",
+            confirmLabel = "Delete Item",
+            isDestructive = true,
+            onConfirm = {
+                viewModel.deleteStockItem(item.id)
+                pendingDeleteItem = null
+            },
+            onDismiss = { pendingDeleteItem = null }
+        )
+    }
+
+    pendingDeleteDispatch?.let { d ->
+        TypedConfirmDialog(
+            keyword = "DELETE",
+            title = "Delete Dispatch Record",
+            message = "Permanently delete dispatch of ${Formatters.qty(d.qty)} ${d.itemName} to ${d.toLoc} (${d.date})?",
+            confirmLabel = "Delete Dispatch",
+            isDestructive = true,
+            onConfirm = {
+                viewModel.deleteDispatch(d.id)
+                pendingDeleteDispatch = null
+            },
+            onDismiss = { pendingDeleteDispatch = null }
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -277,7 +312,7 @@ fun StockScreen(
                             backgroundColor = if (balance <= 0.0) RoseContainer else EmeraldContainer,
                             contentColor = if (balance <= 0.0) RoseOnContainer else EmeraldOnContainer
                         )
-                        IconButton(onClick = { viewModel.deleteStockItem(it.id) }) {
+                        IconButton(onClick = { pendingDeleteItem = it }) {
                             Icon(Icons.Default.Delete, contentDescription = "Delete stock item", tint = RoseError, modifier = Modifier.size(18.dp))
                         }
                     }
@@ -318,7 +353,7 @@ fun StockScreen(
                                 Formatters.qty(d.qty),
                                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold)
                             )
-                            IconButton(onClick = { viewModel.deleteDispatch(d.id) }) {
+                            IconButton(onClick = { pendingDeleteDispatch = d }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete dispatch", tint = RoseError, modifier = Modifier.size(18.dp))
                             }
                         }

@@ -14,6 +14,9 @@ data class CompanyProfile(
     val companyName: String = "My Company",
     val phone: String = "",
     val address: String = "",
+    val gstNo: String = "",
+    val panNo: String = "",
+    val description: String = "",
     val pcModeEnabled: Boolean = false,
     val voiceEnabled: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -59,6 +62,8 @@ data class PaymentRecord(
     val staffName: String = "",
     val ownerId: String = "own",
     val amount: Double = 0.0,
+    val type: String = "debit",
+    val managerName: String = "",
     val note: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -82,6 +87,8 @@ data class InvoiceRecord(
     val date: String = "",
     val party: String = "",
     val project: String = "",
+    val poNo: String = "",
+    val description: String = "",
     val items: List<InvoiceItem> = emptyList(),
     val gstPct: Double = 18.0,
     val tdsPct: Double = 0.0,
@@ -140,9 +147,14 @@ data class AttendanceRecord(
 
 // Computed ledger metrics
 data class StaffMetrics(
-    val days: Int,
+    val days: Double,
+    val presentDays: Int = 0,
+    val halfDays: Int = 0,
+    val absentDays: Int = 0,
+    val leaveDays: Int = 0,
     val rate: Double,
     val earned: Double,
+    val credit: Double = 0.0,
     val paid: Double,
     val due: Double
 )
@@ -174,9 +186,16 @@ data class SupplierSummary(
 )
 
 data class PaymentCelebration(
+    val managerName: String = "",
     val recipientName: String,
+    val recipientPhone: String = "",
     val isSupplierStaff: Boolean,
+    val type: String = "debit",
     val amount: Double,
+    val date: String = "",
+    val note: String = "",
+    val companyName: String = "",
+    val updatedBalance: Double? = null,
     val bengaliText: String,
     val romanText: String
 )
@@ -196,4 +215,4 @@ fun calcInvoiceTotals(
 
 val INVOICE_UNITS = listOf("km", "ckm", "mtr", "pcs", "kg", "gm", "box", "ltr", "sqft", "set", "nos")
 val STOCK_UNITS = listOf("pcs", "mtr", "km", "ckm", "kg", "bag", "box", "set")
-val ATTENDANCE_STATUS_ORDER = listOf("P", "A", "L", "")
+val ATTENDANCE_STATUS_ORDER = listOf("P", "HD", "A", "L", "")

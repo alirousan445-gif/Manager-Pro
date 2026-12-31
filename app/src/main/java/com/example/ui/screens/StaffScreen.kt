@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +52,8 @@ import com.example.ui.components.OwnerBadge
 import com.example.ui.components.SearchInputBar
 import com.example.ui.components.SectionCard
 import com.example.ui.components.StaffAvatarChip
+import com.example.ui.components.StaffProfileDialog
+import com.example.ui.components.TypedConfirmDialog
 import com.example.ui.theme.IndigoPrimary
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.RoseError
@@ -65,10 +68,12 @@ import com.example.viewmodel.BusinessViewModel
 fun StaffScreen(
     data: BusinessUiData,
     viewModel: BusinessViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPayStaff: ((StaffMember) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val metricsMap = remember(data.staff, data.suppliers, data.payments, data.attendance) { data.staffMetricsMap() }
+    var selectedProfileStaff by remember { mutableStateOf<StaffMember?>(null) }
 
     var editingId by remember { mutableStateOf<String?>(null) }
     var ownerId by remember { mutableStateOf("own") }
@@ -80,6 +85,8 @@ fun StaffScreen(
 
     var filterOwner by remember { mutableStateOf("all") }
     var search by remember { mutableStateOf("") }
+    var pendingEdit by remember { mutableStateOf<StaffMember?>(null) }
+    var pendingDelete by remember { mutableStateOf<StaffMember?>(null) }
 
     fun resetForm() {
         editingId = null
@@ -103,6 +110,54 @@ fun StaffScreen(
         val groupMatch = filterOwner == "all" || (s.ownerId.ifBlank { "own" } == filterOwner)
         val searchMatch = q.isEmpty() || "${s.name} ${s.role} ${s.phone} ${s.address} ${data.ownerName(s.ownerId)}".lowercase().contains(q)
         groupMatch && searchMatch
+    }
+
+    pendingEdit?.let { s ->
+        TypedConfirmDialog(
+            keyword = "EDIT",
+            title = "Edit Staff Member",
+            message = "Edit details for ${s.name}?",
+            confirmLabel = "Unlock Edit",
+            isDestructive = false,
+            onConfirm = {
+                editingId = s.id
+                ownerId = s.ownerId.ifBlank { "own" }
+                name = s.name
+                role = s.role
+                phone = s.phone
+                address = s.address
+                rateText = Formatters.qty(s.rate)
+                pendingEdit = null
+            },
+            onDismiss = { pendingEdit = null }
+        )
+    }
+
+    pendingDelete?.let { s ->
+        TypedConfirmDialog(
+            keyword = "DELETE",
+            title = "Delete Staff Member",
+            message = "Permanently delete ${s.name} from your staff list?",
+            confirmLabel = "Delete Staff",
+            isDestructive = true,
+            onConfirm = {
+                if (editingId == s.id) resetForm()
+                viewModel.deleteStaff(s.id)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null }
+        )
+    }
+
+    selectedProfileStaff?.let { st ->
+        val m = metricsMap[st.id] ?: StaffMetrics(0.0, rate = st.rate, earned = 0.0, credit = 0.0, paid = 0.0, due = 0.0)
+        StaffProfileDialog(
+            staff = st,
+            data = data,
+            metrics = m,
+            onDismiss = { selectedProfileStaff = null },
+            onPayClick = onPayStaff
+        )
     }
 
     LazyColumn(
@@ -223,25 +278,18 @@ fun StaffScreen(
             }
         } else {
             items(filtered, key = { it.id }) { s ->
-                val m = metricsMap[s.id] ?: StaffMetrics(0, s.rate, 0.0, 0.0, 0.0)
+                val m = metricsMap[s.id] ?: StaffMetrics(0.0, rate = s.rate, earned = 0.0, paid = 0.0, due = 0.0)
                 StaffCardItem(
                     staff = s,
                     metrics = m,
                     groupName = data.ownerName(s.ownerId),
                     isSupplier = data.isSupplierStaff(s.ownerId),
+                    onClick = { selectedProfileStaff = s },
                     onPrint = {
                         PrintHelper.printLabourStatement(context, data.profile, s, m, data.payments, data.ownerName(s.ownerId))
                     },
-                    onEdit = {
-                        editingId = s.id
-                        ownerId = s.ownerId.ifBlank { "own" }
-                        name = s.name
-                        role = s.role
-                        phone = s.phone
-                        address = s.address
-                        rateText = Formatters.qty(s.rate)
-                    },
-                    onDelete = { viewModel.deleteStaff(s.id) }
+                    onEdit = { pendingEdit = s },
+                    onDelete = { pendingDelete = s }
                 )
             }
         }
@@ -254,6 +302,7 @@ private fun StaffCardItem(
     metrics: StaffMetrics,
     groupName: String,
     isSupplier: Boolean,
+    onClick: () -> Unit,
     onPrint: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -261,7 +310,8 @@ private fun StaffCardItem(
     Card(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -299,7 +349,7 @@ private fun StaffCardItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Rate ${Formatters.money(metrics.rate)} • ${metrics.days}d • Earn ${Formatters.money(metrics.earned)} • Paid ${Formatters.money(metrics.paid)}",
+                    "Rate ${Formatters.money(metrics.rate)} • P:${metrics.presentDays} HD:${metrics.halfDays} A:${metrics.absentDays} • Cr ${Formatters.money(metrics.earned + metrics.credit)} • Dr ${Formatters.money(metrics.paid)}",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)

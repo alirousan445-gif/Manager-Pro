@@ -54,12 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.StaffMember
+import com.example.data.StaffMetrics
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.EmptyLedgerState
 import com.example.ui.components.OwnerBadge
 import com.example.ui.components.SectionCard
 import com.example.ui.components.StaffAvatarChip
+import com.example.ui.components.StaffProfileDialog
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberOnContainer
@@ -80,9 +82,12 @@ import com.example.viewmodel.BusinessViewModel
 fun AttendanceScreen(
     data: BusinessUiData,
     viewModel: BusinessViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPayStaff: ((StaffMember) -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val metricsMap = remember(data.staff, data.suppliers, data.payments, data.attendance) { data.staffMetricsMap() }
+    var selectedProfileStaff by remember { mutableStateOf<StaffMember?>(null) }
     var viewMode by remember { mutableStateOf("daily") } // daily, monthly, yearly
     var dateIso by remember { mutableStateOf(Formatters.todayIso()) }
     var groupFilter by remember { mutableStateOf("all") }
@@ -98,6 +103,17 @@ fun AttendanceScreen(
     }
     val activeStaff = filteredStaff.find { it.id == selectedStaffId } ?: filteredStaff.firstOrNull()
     val (year, month) = remember(dateIso) { Formatters.parseYearMonth(dateIso) }
+
+    selectedProfileStaff?.let { st ->
+        val m = metricsMap[st.id] ?: StaffMetrics(0.0, rate = st.rate, earned = 0.0, paid = 0.0, due = 0.0)
+        StaffProfileDialog(
+            staff = st,
+            data = data,
+            metrics = m,
+            onDismiss = { selectedProfileStaff = null },
+            onPayClick = onPayStaff
+        )
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -183,12 +199,15 @@ fun AttendanceScreen(
         } else if (viewMode == "daily") {
             items(filteredStaff, key = { it.id }) { s ->
                 val status = data.attendance["${dateIso}_${s.id}"].orEmpty()
+                val m = metricsMap[s.id] ?: StaffMetrics(0.0, rate = data.effectiveRate(s), earned = 0.0, paid = 0.0, due = 0.0)
                 DailyAttendanceCard(
                     staff = s,
+                    metrics = m,
                     groupName = data.ownerName(s.ownerId),
                     isSupplier = data.isSupplierStaff(s.ownerId),
                     dateIso = dateIso,
                     status = status,
+                    onProfileClick = { selectedProfileStaff = s },
                     onMark = { viewModel.setAttendance(dateIso, s.id, it) }
                 )
             }
@@ -198,7 +217,9 @@ fun AttendanceScreen(
                     year = year,
                     month = month,
                     staffList = filteredStaff,
+                    data = data,
                     attendance = data.attendance,
+                    onProfileClick = { selectedProfileStaff = it },
                     onCycle = { ds, staffId -> viewModel.cycleAttendance(ds, staffId) },
                     onFillMonSatP = { viewModel.fillMonthPresent(year, month, filteredStaff) }
                 )
@@ -208,7 +229,9 @@ fun AttendanceScreen(
                 YearlyCalendarSection(
                     year = year,
                     staff = activeStaff,
+                    rate = data.effectiveRate(activeStaff),
                     attendance = data.attendance,
+                    onProfileClick = { selectedProfileStaff = activeStaff },
                     onCycle = { ds -> viewModel.cycleAttendance(ds, activeStaff.id) }
                 )
             }
@@ -219,10 +242,12 @@ fun AttendanceScreen(
 @Composable
 private fun DailyAttendanceCard(
     staff: StaffMember,
+    metrics: StaffMetrics,
     groupName: String,
     isSupplier: Boolean,
     dateIso: String,
     status: String,
+    onProfileClick: () -> Unit,
     onMark: (String) -> Unit
 ) {
     Card(
@@ -232,7 +257,7 @@ private fun DailyAttendanceCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onProfileClick),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -246,14 +271,22 @@ private fun DailyAttendanceCard(
                 }
                 when (status) {
                     "P" -> StatusPill("Present", EmeraldContainer, EmeraldOnContainer)
+                    "HD" -> StatusPill("Half-Day", AmberContainer, AmberOnContainer)
                     "A" -> StatusPill("Absent", RoseContainer, RoseOnContainer)
                     "L" -> StatusPill("Leave", AmberContainer, AmberOnContainer)
                     else -> StatusPill("Unmarked", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "P:${metrics.presentDays} HD:${metrics.halfDays} A:${metrics.absentDays} • Rate ${Formatters.money(metrics.rate)} • Auto Earned ${Formatters.money(metrics.earned)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MarkChip("P", "Present", status == "P", EmeraldContainer, EmeraldOnContainer) { onMark("P") }
+                MarkChip("HD", "Half-Day", status == "HD", AmberContainer, AmberOnContainer) { onMark("HD") }
                 MarkChip("A", "Absent", status == "A", RoseContainer, RoseOnContainer) { onMark("A") }
                 MarkChip("L", "Leave", status == "L", AmberContainer, AmberOnContainer) { onMark("L") }
                 MarkChip("Clear", "Clear", false, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant) { onMark("") }
@@ -277,7 +310,9 @@ private fun MonthlySheetCard(
     year: Int,
     month: Int,
     staffList: List<StaffMember>,
+    data: BusinessUiData,
     attendance: Map<String, String>,
+    onProfileClick: (StaffMember) -> Unit,
     onCycle: (String, String) -> Unit,
     onFillMonSatP: () -> Unit
 ) {
@@ -299,7 +334,7 @@ private fun MonthlySheetCard(
         }
     ) {
         Text(
-            "Tap any cell to cycle P → A → L → Clear. Sundays are highlighted in amber.",
+            "Tap any cell to cycle P → HD → A → L → Clear. Tap a name to open profile.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -328,11 +363,13 @@ private fun MonthlySheetCard(
                     }
                 }
                 Text("P", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp), color = EmeraldOnContainer)
+                Text("HD", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp), color = AmberOnContainer)
                 Text("A", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp), color = RoseOnContainer)
+                Text("Earned", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), textAlign = TextAlign.End, modifier = Modifier.width(74.dp), color = IndigoPrimary)
             }
             Spacer(Modifier.height(4.dp))
             staffList.forEach { s ->
-                var pCount = 0; var aCount = 0
+                var pCount = 0; var hdCount = 0; var aCount = 0
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(vertical = 2.dp)
@@ -342,21 +379,32 @@ private fun MonthlySheetCard(
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.width(120.dp).padding(horizontal = 4.dp)
+                        modifier = Modifier
+                            .width(120.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onProfileClick(s) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        color = IndigoPrimary
                     )
                     for (d in 1..dim) {
                         val ds = Formatters.dateIso(year, month, d)
                         val st = attendance["${ds}_${s.id}"].orEmpty()
-                        if (st == "P") pCount++ else if (st == "A") aCount++
+                        when (st) {
+                            "P" -> pCount++
+                            "HD" -> hdCount++
+                            "A" -> aCount++
+                        }
                         val isSun = Formatters.dayOfWeek(year, month, d) == 0
                         val bg = when (st) {
                             "P" -> EmeraldContainer
+                            "HD" -> AmberContainer
                             "A" -> RoseContainer
-                            "L" -> AmberContainer
+                            "L" -> AmberContainer.copy(alpha = 0.7f)
                             else -> if (isSun) AmberContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface
                         }
                         val fg = when (st) {
                             "P" -> EmeraldOnContainer
+                            "HD" -> AmberOnContainer
                             "A" -> RoseOnContainer
                             "L" -> AmberOnContainer
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -376,8 +424,11 @@ private fun MonthlySheetCard(
                             Text(st.ifEmpty { "·" }, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = fg)
                         }
                     }
+                    val monthEarned = (pCount + hdCount * 0.5) * data.effectiveRate(s)
                     Text("$pCount", style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp), color = EmeraldOnContainer)
+                    Text("$hdCount", style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp), color = AmberOnContainer)
                     Text("$aCount", style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp), color = RoseOnContainer)
+                    Text(Formatters.money(monthEarned), style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold), textAlign = TextAlign.End, modifier = Modifier.width(74.dp), color = IndigoPrimary)
                 }
             }
         }
@@ -388,35 +439,46 @@ private fun MonthlySheetCard(
 private fun YearlyCalendarSection(
     year: Int,
     staff: StaffMember,
+    rate: Double,
     attendance: Map<String, String>,
+    onProfileClick: () -> Unit,
     onCycle: (String) -> Unit
 ) {
     val dows = listOf("S", "M", "T", "W", "T", "F", "S")
-    var totalP = 0; var totalA = 0; var totalL = 0
+    var totalP = 0; var totalHd = 0; var totalA = 0; var totalL = 0
     for (m in 1..12) {
         val dim = Formatters.daysInMonth(year, m)
         for (d in 1..dim) {
             when (attendance["${Formatters.dateIso(year, m, d)}_${staff.id}"].orEmpty()) {
-                "P" -> totalP++; "A" -> totalA++; "L" -> totalL++
+                "P" -> totalP++; "HD" -> totalHd++; "A" -> totalA++; "L" -> totalL++
             }
         }
     }
+    val yearEarned = (totalP + totalHd * 0.5) * rate
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionCard(title = "${staff.name} • $year Totals") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                StatusPill("Present: $totalP", EmeraldContainer, EmeraldOnContainer)
-                StatusPill("Absent: $totalA", RoseContainer, RoseOnContainer)
-                StatusPill("Leave: $totalL", AmberContainer, AmberOnContainer)
+            Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onProfileClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    StatusPill("P: $totalP", EmeraldContainer, EmeraldOnContainer)
+                    StatusPill("HD: $totalHd", AmberContainer, AmberOnContainer)
+                    StatusPill("A: $totalA", RoseContainer, RoseOnContainer)
+                    StatusPill("L: $totalL", AmberContainer, AmberOnContainer)
+                }
+                Text(
+                    "Auto Rate Calc: ${Formatters.qty(totalP + totalHd * 0.5)} days × ${Formatters.money(rate)} = ${Formatters.money(yearEarned)} (Tap for profile)",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold),
+                    color = IndigoPrimary
+                )
             }
         }
         (1..12).forEach { m ->
             val dim = Formatters.daysInMonth(year, m)
             val firstDow = Formatters.dayOfWeek(year, m, 1)
-            var mp = 0; var ma = 0; var ml = 0
+            var mp = 0; var mhd = 0; var ma = 0; var ml = 0
             for (d in 1..dim) {
                 when (attendance["${Formatters.dateIso(year, m, d)}_${staff.id}"].orEmpty()) {
-                    "P" -> mp++; "A" -> ma++; "L" -> ml++
+                    "P" -> mp++; "HD" -> mhd++; "A" -> ma++; "L" -> ml++
                 }
             }
             Card(
@@ -427,7 +489,7 @@ private fun YearlyCalendarSection(
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${Formatters.monthShortName(m)} $year", style = MaterialTheme.typography.titleSmall, color = IndigoPrimary)
-                        Text("P:$mp  A:$ma  L:$ml", style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("P:$mp HD:$mhd A:$ma L:$ml", style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -448,12 +510,14 @@ private fun YearlyCalendarSection(
                                     val st = attendance["${ds}_${staff.id}"].orEmpty()
                                     val bg = when (st) {
                                         "P" -> EmeraldContainer
+                                        "HD" -> AmberContainer
                                         "A" -> RoseContainer
-                                        "L" -> AmberContainer
+                                        "L" -> AmberContainer.copy(alpha = 0.7f)
                                         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                                     }
                                     val fg = when (st) {
                                         "P" -> EmeraldOnContainer
+                                        "HD" -> AmberOnContainer
                                         "A" -> RoseOnContainer
                                         "L" -> AmberOnContainer
                                         else -> MaterialTheme.colorScheme.onSurface

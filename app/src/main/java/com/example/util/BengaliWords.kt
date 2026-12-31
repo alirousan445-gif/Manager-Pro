@@ -91,4 +91,49 @@ object BengaliWords {
             BengaliPhrase("${rw.bengali} টাকা দিলাম", "${rw.roman} taka dilam")
         }
     }
+
+    fun paymentSelectAnnouncement(staffName: String): BengaliPhrase {
+        val clean = staffName.trim().ifBlank { "Staff" }
+        return BengaliPhrase(
+            "$clean এর পেমেন্ট অ্যাড করা হচ্ছে",
+            "$clean er payment add kora hochhe"
+        )
+    }
+
+    fun paymentGivenAnnouncement(
+        managerName: String,
+        staffName: String,
+        amount: Double,
+        type: String
+    ): BengaliPhrase {
+        val mgr = managerName.trim().ifBlank { "ম্যানেজার" }
+        val mgrRoman = managerName.trim().ifBlank { "Manager" }
+        val recipient = staffName.trim().ifBlank { "Staff" }
+        val absAmount = abs(amount)
+        val totalPaise = kotlin.math.round(absAmount * 100.0).toLong()
+        val rupees = totalPaise / 100L
+        val paise = (totalPaise % 100L).toInt()
+        val rw = numberToBengaliWords(rupees.toDouble())
+        val amtBn = if (paise > 0) {
+            "${rw.bengali} টাকা ${numberToBengaliWords(paise.toDouble()).bengali} পয়সা"
+        } else {
+            "${rw.bengali} টাকা"
+        }
+        val amtRm = if (paise > 0) {
+            "${rw.roman} taka ${numberToBengaliWords(paise.toDouble()).roman} poisha"
+        } else {
+            "${rw.roman} taka"
+        }
+        return if (type.equals("credit", ignoreCase = true)) {
+            BengaliPhrase(
+                "ম্যানেজার $mgr, $recipient কে $amtBn ক্রেডিট দিলেন",
+                "Manager $mgrRoman, $recipient ke $amtRm credit dilen"
+            )
+        } else {
+            BengaliPhrase(
+                "ম্যানেজার $mgr, $recipient কে $amtBn দিলেন",
+                "Manager $mgrRoman, $recipient ke $amtRm dilen"
+            )
+        }
+    }
 }
