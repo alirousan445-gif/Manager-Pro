@@ -87,6 +87,7 @@ service cloud.firestore {
         data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
         data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
         (!('type' in data) || (data.type is string && data.type in ['debit', 'credit'])) &&
+        isOptString(data, 'payMode', 40) &&
         isOptString(data, 'managerName', 120) &&
         isOptString(data, 'note', 300) &&
         isValidTimestamp(data.createdAt) &&
@@ -98,6 +99,7 @@ service cloud.firestore {
         data.no is string && data.no.size() >= 1 && data.no.size() <= 60 &&
         isValidDateStr(data.date) &&
         data.party is string && data.party.size() >= 1 && data.party.size() <= 160 &&
+        isOptString(data, 'partyAddress', 300) &&
         isOptString(data, 'project', 160) &&
         isOptString(data, 'poNo', 80) &&
         isOptString(data, 'description', 500) &&
@@ -201,13 +203,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(paymentId);
         allow create: if isOwner(userId) && isValidId(paymentId) &&
           incoming().keys().hasAll(['userId', 'date', 'staffId', 'staffName', 'ownerId', 'amount', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'date', 'staffId', 'staffName', 'ownerId', 'amount', 'type', 'managerName', 'note', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'date', 'staffId', 'staffName', 'ownerId', 'amount', 'type', 'payMode', 'managerName', 'note', 'createdAt', 'updatedAt']) &&
           isValidPaymentRecord(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(paymentId) &&
           isValidPaymentRecord(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'staffId', 'staffName', 'ownerId', 'amount', 'type', 'managerName', 'note', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['date', 'staffId', 'staffName', 'ownerId', 'amount', 'type', 'payMode', 'managerName', 'note', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(paymentId);
       }
 
@@ -216,13 +218,13 @@ service cloud.firestore {
         allow get: if isOwner(userId) && isValidId(invoiceId);
         allow create: if isOwner(userId) && isValidId(invoiceId) &&
           incoming().keys().hasAll(['userId', 'no', 'date', 'party', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'no', 'date', 'party', 'project', 'poNo', 'description', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'no', 'date', 'party', 'partyAddress', 'project', 'poNo', 'description', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'createdAt', 'updatedAt']) &&
           isValidInvoiceRecord(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(invoiceId) &&
           isValidInvoiceRecord(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['no', 'date', 'party', 'project', 'poNo', 'description', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['no', 'date', 'party', 'partyAddress', 'project', 'poNo', 'description', 'items', 'gstPct', 'tdsPct', 'retPct', 'subtotal', 'gstAmount', 'tdsAmount', 'retentionAmount', 'netTotal', 'gstStatus', 'gstFiledDate', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(invoiceId);
       }
 

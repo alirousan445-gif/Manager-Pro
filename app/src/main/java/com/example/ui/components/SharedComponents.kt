@@ -283,8 +283,8 @@ fun GstStatusPill(filed: Boolean) {
 @Composable
 fun DueAmountText(due: Double) {
     val color = when {
-        due > 0.004 -> RoseOnContainer
-        due < -0.004 -> EmeraldOnContainer
+        due > 0.004 -> EmeraldOnContainer
+        due < -0.004 -> RoseOnContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Text(

@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.PAYMENT_MODES
 import com.example.data.PaymentRecord
 import com.example.data.StaffMember
 import com.example.data.StaffMetrics
@@ -100,6 +101,7 @@ fun PaymentsScreen(
     var groupFilter by remember { mutableStateOf("all") }
     var selectedStaffId by remember(initialStaffId) { mutableStateOf(initialStaffId) }
     var entryType by remember { mutableStateOf("debit") }
+    var payMode by remember { mutableStateOf("Cash") }
     var managerName by remember { mutableStateOf(viewModel.defaultManagerName()) }
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -130,6 +132,7 @@ fun PaymentsScreen(
     fun resetForm() {
         editingId = null
         entryType = "debit"
+        payMode = "Cash"
         managerName = viewModel.defaultManagerName()
         amountText = ""
         note = ""
@@ -151,7 +154,7 @@ fun PaymentsScreen(
         val pType = if (p.type.equals("credit", ignoreCase = true)) "credit" else "debit"
         val typeMatch = typeFilter == "all" || pType == typeFilter
         val stName = data.staff.find { it.id == p.staffId }?.name ?: p.staffName
-        val searchMatch = q.isEmpty() || "$stName ${p.managerName} ${p.note} ${p.date} $pType".lowercase().contains(q)
+        val searchMatch = q.isEmpty() || "$stName ${p.managerName} ${p.payMode} ${p.note} ${p.date} $pType".lowercase().contains(q)
         typeMatch && searchMatch
     }
 
@@ -168,6 +171,7 @@ fun PaymentsScreen(
                 groupFilter = "all"
                 selectedStaffId = p.staffId
                 entryType = if (p.type.equals("credit", ignoreCase = true)) "credit" else "debit"
+                payMode = p.payMode.ifBlank { "Cash" }
                 managerName = p.managerName.ifBlank { viewModel.defaultManagerName() }
                 amountText = Formatters.qty(p.amount)
                 note = p.note
@@ -293,15 +297,26 @@ fun PaymentsScreen(
                             color = RoseOnContainer
                         )
                     }
-                    OutlinedTextField(
-                        value = managerName,
-                        onValueChange = { managerName = it },
-                        label = { Text("Manager / Paid By") },
-                        placeholder = { Text("Manager name") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().testTag("payment_manager_input")
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = managerName,
+                            onValueChange = { managerName = it },
+                            label = { Text("Manager / Paid By") },
+                            placeholder = { Text("Manager name") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.2f).testTag("payment_manager_input")
+                        )
+                        DropdownSelector(
+                            label = "Pay Mode",
+                            selectedText = payMode,
+                            options = PAYMENT_MODES,
+                            optionLabel = { it },
+                            onSelect = { payMode = it },
+                            modifier = Modifier.weight(1f),
+                            testTag = "payment_mode_dropdown"
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = amountText,
@@ -339,7 +354,7 @@ fun PaymentsScreen(
                             val staff = activeStaff ?: return@Button
                             val amt = amountText.toDoubleOrNull() ?: 0.0
                             if (amt <= 0.0) return@Button
-                            viewModel.savePayment(editingId, date, staff, amt, entryType, managerName, note)
+                            viewModel.savePayment(editingId, date, staff, amt, entryType, payMode, managerName, note)
                             resetForm()
                         },
                         enabled = activeStaff != null && (amountText.toDoubleOrNull() ?: 0.0) > 0.0,
@@ -419,7 +434,8 @@ fun PaymentsScreen(
                         OutlinedButton(
                             onClick = {
                                 PrintHelper.printLabourStatement(
-                                    context, data.profile, activeStaff, m, data.payments, data.ownerName(activeStaff.ownerId)
+                                    context, data.profile, activeStaff, m, data.payments, data.ownerName(activeStaff.ownerId),
+                                    ledgerRows = data.staffLedgerRows(activeStaff)
                                 )
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -442,8 +458,8 @@ fun PaymentsScreen(
                     SummaryMetricBox("Total Debit", Formatters.money(totalPaid), RoseOnContainer, Modifier.weight(1f))
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SummaryMetricBox("Payable Due", Formatters.money(totalPayable), RoseOnContainer, Modifier.weight(1f))
-                    SummaryMetricBox("Advance", Formatters.money(totalReceivable), EmeraldOnContainer, Modifier.weight(1f))
+                    SummaryMetricBox("Payable Due (Green)", Formatters.money(totalPayable), EmeraldOnContainer, Modifier.weight(1f))
+                    SummaryMetricBox("Overpaid (-)", if (totalReceivable > 0.004) "-${Formatters.money(totalReceivable)}" else Formatters.money(0.0), RoseOnContainer, Modifier.weight(1f))
                 }
             }
         }
@@ -505,6 +521,11 @@ fun PaymentsScreen(
                                     text = if (isCredit) "CREDIT" else "DEBIT",
                                     backgroundColor = if (isCredit) IndigoContainer else RoseContainer,
                                     contentColor = if (isCredit) IndigoOnContainer else RoseOnContainer
+                                )
+                                StatusPill(
+                                    text = p.payMode.ifBlank { "Cash" },
+                                    backgroundColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 OwnerBadge(data.ownerName(ownerId), data.isSupplierStaff(ownerId))
                             }

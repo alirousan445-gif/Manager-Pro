@@ -97,6 +97,7 @@ fun InvoicesScreen(
     var invNo by remember(data.invoices.size) { mutableStateOf(nextInvNo()) }
     var invDate by remember { mutableStateOf(Formatters.todayIso()) }
     var party by remember { mutableStateOf("") }
+    var partyAddress by remember { mutableStateOf("") }
     var project by remember { mutableStateOf("") }
     var poNo by remember { mutableStateOf("") }
     var invDescription by remember { mutableStateOf("") }
@@ -123,6 +124,7 @@ fun InvoicesScreen(
         no = invNo.ifBlank { "DRAFT" },
         date = invDate,
         party = party.ifBlank { "-" },
+        partyAddress = partyAddress,
         project = project,
         poNo = poNo,
         description = invDescription,
@@ -140,6 +142,7 @@ fun InvoicesScreen(
         invNo = nextInvNo()
         invDate = Formatters.todayIso()
         party = ""
+        partyAddress = ""
         project = ""
         poNo = ""
         invDescription = ""
@@ -166,6 +169,7 @@ fun InvoicesScreen(
                 invNo = inv.no
                 invDate = inv.date
                 party = inv.party
+                partyAddress = inv.partyAddress
                 project = inv.project
                 poNo = inv.poNo
                 invDescription = inv.description
@@ -243,6 +247,15 @@ fun InvoicesScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().testTag("invoice_party_input")
+                    )
+                    OutlinedTextField(
+                        value = partyAddress,
+                        onValueChange = { partyAddress = it },
+                        label = { Text("Party / Client Address") },
+                        placeholder = { Text("e.g. Salt Lake Sector V, Kolkata - 700091") },
+                        maxLines = 2,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("invoice_party_address_input")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
@@ -385,6 +398,9 @@ fun InvoicesScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(data.profile.companyName, style = MaterialTheme.typography.titleMedium, color = IndigoPrimary)
                             Text("Party: ${party.ifBlank { "-" }} • Project: ${project.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (partyAddress.isNotBlank()) {
+                                Text("Address: $partyAddress", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             Text("No: $invNo • $invDate${if (poNo.isNotBlank()) " • PO: $poNo" else ""}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (invDescription.isNotBlank()) {
                                 Text(invDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -437,7 +453,7 @@ fun InvoicesScreen(
                                 if (party.isBlank() || draftItems.isEmpty()) return@Button
                                 val filedDate = if (gstStatus == "filed") editingFiledDate.ifBlank { Formatters.todayIso() } else ""
                                 viewModel.saveInvoice(
-                                    editingId, invNo, invDate, party, project, poNo, invDescription, draftItems.toList(),
+                                    editingId, invNo, invDate, party, partyAddress, project, poNo, invDescription, draftItems.toList(),
                                     gstPct, tdsPct, retPct, gstStatus, filedDate
                                 )
                                 resetForm()
@@ -495,6 +511,14 @@ fun InvoicesScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${inv.no} • ${inv.party}", style = MaterialTheme.typography.titleSmall)
+                            if (inv.partyAddress.isNotBlank()) {
+                                Text(
+                                    inv.partyAddress,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                             Text(
                                 listOfNotNull(
                                     inv.date,

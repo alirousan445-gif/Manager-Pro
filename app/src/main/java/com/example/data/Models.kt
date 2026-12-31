@@ -63,6 +63,7 @@ data class PaymentRecord(
     val ownerId: String = "own",
     val amount: Double = 0.0,
     val type: String = "debit",
+    val payMode: String = "Cash",
     val managerName: String = "",
     val note: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -86,6 +87,7 @@ data class InvoiceRecord(
     val no: String = "",
     val date: String = "",
     val party: String = "",
+    val partyAddress: String = "",
     val project: String = "",
     val poNo: String = "",
     val description: String = "",
@@ -185,6 +187,26 @@ data class SupplierSummary(
     val balance: Double
 )
 
+data class StockLocationEntry(
+    val location: String,
+    val qty: Double,
+    val isMain: Boolean
+)
+
+data class LocationStockItem(
+    val itemId: String,
+    val itemName: String,
+    val unit: String,
+    val qty: Double,
+    val isMainForItem: Boolean
+)
+
+data class LocationInventorySummary(
+    val location: String,
+    val isMainLocation: Boolean,
+    val items: List<LocationStockItem>
+)
+
 data class PaymentCelebration(
     val managerName: String = "",
     val recipientName: String,
@@ -213,6 +235,18 @@ fun calcInvoiceTotals(
     return InvoiceTotals(sub, gst, tds, ret, sub + gst - tds - ret)
 }
 
+data class StaffLedgerRow(
+    val date: String,
+    val payMode: String,
+    val particular: String,
+    val debit: Double,
+    val credit: Double,
+    val balance: Double,
+    val isAutoSalary: Boolean = false,
+    val paymentRecord: PaymentRecord? = null
+)
+
 val INVOICE_UNITS = listOf("km", "ckm", "mtr", "pcs", "kg", "gm", "box", "ltr", "sqft", "set", "nos")
 val STOCK_UNITS = listOf("pcs", "mtr", "km", "ckm", "kg", "bag", "box", "set")
+val PAYMENT_MODES = listOf("Cash", "UPI", "Bank Transfer", "Cheque", "Other")
 val ATTENDANCE_STATUS_ORDER = listOf("P", "HD", "A", "L", "")

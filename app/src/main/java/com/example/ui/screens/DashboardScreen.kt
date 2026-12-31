@@ -128,6 +128,10 @@ fun DashboardScreen(
     val todayHalfDay = data.staff.count { data.attendance["${today}_${it.id}"] == "HD" }
     val todayAbsent = data.staff.count { data.attendance["${today}_${it.id}"] == "A" }
     val totalIncomeBasic = data.invoices.sumOf { it.subtotal }
+    val totalExpensePaid = data.payments
+        .filter { !it.type.equals("credit", ignoreCase = true) }
+        .sumOf { it.amount }
+    val netCashAfterExpense = totalIncomeBasic - totalExpensePaid
     val totalGst = data.invoices.sumOf { it.gstAmount }
     val totalTds = data.invoices.sumOf { it.tdsAmount }
     val totalRet = data.invoices.sumOf { it.retentionAmount }
@@ -194,7 +198,7 @@ fun DashboardScreen(
     val kpis = listOf(
         KpiSpec("Total Staff", data.staff.size.toString(), "Tap for list • Own: $ownStaffCount | Sup: $supStaffCount", Icons.Default.Groups, listOf(IndigoPrimary, CyanAccent)) { showStaffDirectory = true },
         KpiSpec("Total Suppliers", data.suppliers.size.toString(), "Tap for details", Icons.Default.LocalShipping, listOf(IndigoRich, IndigoLight)) { showSupplierDirectory = true },
-        KpiSpec("Income (Basic)", Formatters.money(totalIncomeBasic), "${data.invoices.size} invoices basic amt", Icons.Default.TrendingDown, listOf(EmeraldSuccess, EmeraldBright)),
+        KpiSpec("Income (Basic)", Formatters.money(totalIncomeBasic), "Net after exp: ${Formatters.money(netCashAfterExpense)}", Icons.Default.TrendingDown, listOf(EmeraldSuccess, EmeraldBright)),
         KpiSpec("Total Payable", Formatters.money(totalPayable), "I have to pay", Icons.Default.TrendingUp, listOf(RoseError, RoseOrange)),
         KpiSpec("Total Receivable", Formatters.money(totalReceivable), "Advance given", Icons.Default.AccountBalanceWallet, listOf(TealAccent, TealBright)),
         KpiSpec("Today Attend", "P:$todayPresent", "HD:$todayHalfDay | A:$todayAbsent • $today", Icons.Default.CalendarToday, listOf(AmberWarning, AmberBright)),
@@ -269,7 +273,9 @@ fun DashboardScreen(
                     OutlinedButton(
                         onClick = {
                             PrintHelper.printDashboard(
-                                context, data.profile, data.staff, data.suppliers, metricsMap, data::ownerName
+                                context, data.profile, data.staff, data.suppliers, metricsMap, data::ownerName,
+                                basicIncome = totalIncomeBasic,
+                                totalExpense = totalExpensePaid
                             )
                         },
                         shape = RoundedCornerShape(10.dp),
@@ -319,6 +325,45 @@ fun DashboardScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Basic Income - Expenses (Payment / Advance) = Net Balance
+        item {
+            SectionCard(
+                title = "Cash Flow (Basic Income − Expense)",
+                icon = Icons.Default.AccountBalanceWallet,
+                badgeColors = if (netCashAfterExpense >= 0) listOf(EmeraldSuccess, TealBright) else listOf(RoseError, RoseOrange)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SummaryMetricBox(
+                        label = "Basic Income",
+                        value = Formatters.money(totalIncomeBasic),
+                        valueColor = EmeraldOnContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SummaryMetricBox(
+                        label = "− Exp (Paid/Adv)",
+                        value = Formatters.money(totalExpensePaid),
+                        valueColor = RoseOnContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SummaryMetricBox(
+                        label = "= Net Balance",
+                        value = Formatters.money(netCashAfterExpense),
+                        valueColor = if (netCashAfterExpense >= 0) EmeraldOnContainer else RoseOnContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${data.invoices.size} invoices basic amount − debit payments / advances given",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

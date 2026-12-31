@@ -103,7 +103,7 @@ object BackupExportHelper {
         val today = Formatters.todayIso()
         val metricsMap = data.staffMetricsMap()
         val supSummaries = data.supplierSummaries(metricsMap)
-        val dispatchedMap = data.stockDispatchedMap()
+        val locationSummaries = data.locationInventorySummaries()
         var totalPayable = 0.0
         var totalReceivable = 0.0
         data.staff.forEach { s ->
@@ -111,6 +111,10 @@ object BackupExportHelper {
             if (due > 0) totalPayable += due else if (due < 0) totalReceivable += -due
         }
         val totalBasicIncome = data.invoices.sumOf { it.subtotal }
+        val totalExpensePaid = data.payments
+            .filter { !it.type.equals("credit", ignoreCase = true) }
+            .sumOf { it.amount }
+        val netCashAfterExpense = totalBasicIncome - totalExpensePaid
         val totalGst = data.invoices.sumOf { it.gstAmount }
         val totalTds = data.invoices.sumOf { it.tdsAmount }
         val totalRet = data.invoices.sumOf { it.retentionAmount }
@@ -135,6 +139,8 @@ object BackupExportHelper {
             appendRow(csvCell("Total Suppliers"), csvCell(data.suppliers.size, false))
             appendRow(csvCell("Total Invoices"), csvCell(data.invoices.size, false))
             appendRow(csvCell("Income (Basic Amount)"), csvNum(totalBasicIncome))
+            appendRow(csvCell("Total Expense (Payments / Advance)"), csvNum(totalExpensePaid))
+            appendRow(csvCell("Net Balance (Basic Income - Expense)"), csvNum(netCashAfterExpense))
             appendRow(csvCell("Total GST"), csvNum(totalGst))
             appendRow(csvCell("Total TDS"), csvNum(totalTds))
             appendRow(csvCell("Total Retention"), csvNum(totalRet))
@@ -194,7 +200,7 @@ object BackupExportHelper {
 
             appendRow(csvCell("PAYMENTS LEDGER (DEBIT / CREDIT)"))
             appendRow(
-                csvCell("Date"), csvCell("Type"), csvCell("Manager"), csvCell("Recipient"),
+                csvCell("Date"), csvCell("Type"), csvCell("Pay Mode"), csvCell("Manager"), csvCell("Recipient"),
                 csvCell("Owner"), csvCell("Amount"), csvCell("Note")
             )
             data.payments.sortedByDescending { it.date }.forEach { p ->
@@ -202,6 +208,7 @@ object BackupExportHelper {
                 appendRow(
                     csvCell(p.date),
                     csvCell(typeLabel),
+                    csvCell(p.payMode.ifBlank { "Cash" }),
                     csvCell(p.managerName),
                     csvCell(p.staffName),
                     csvCell(data.ownerName(p.ownerId)),
@@ -211,9 +218,44 @@ object BackupExportHelper {
             }
             appendRow()
 
+            appendRow(csvCell("STAFF RUNNING LEDGER (AUTO MONTHLY SALARY)"))
+            appendRow(
+                csvCell("Staff Name"), csvCell("Date"), csvCell("Pay Mode"),
+                csvCell("Particular"), csvCell("Debit"), csvCell("Credit"), csvCell("Balance")
+            )
+            data.staff.forEach { s ->
+                val rows = data.staffLedgerRows(s)
+                if (rows.isNotEmpty()) {
+                    rows.forEach { r ->
+                        appendRow(
+                            csvCell(s.name),
+                            csvCell(r.date),
+                            csvCell(r.payMode),
+                            csvCell(r.particular),
+                            if (r.debit > 0.004) csvNum(r.debit) else "",
+                            if (r.credit > 0.004) csvNum(r.credit) else "",
+                            csvNum(r.balance)
+                        )
+                    }
+                    val tDr = rows.sumOf { it.debit }
+                    val tCr = rows.sumOf { it.credit }
+                    val tBal = rows.last().balance
+                    appendRow(
+                        csvCell("${s.name} TOTAL"),
+                        csvCell(""),
+                        csvCell(""),
+                        csvCell("Closing Balance"),
+                        csvNum(tDr),
+                        csvNum(tCr),
+                        csvNum(tBal)
+                    )
+                }
+            }
+            appendRow()
+
             appendRow(csvCell("INVOICES & GST"))
             appendRow(
-                csvCell("Invoice No"), csvCell("Date"), csvCell("Party"), csvCell("Project"), csvCell("PO No"),
+                csvCell("Invoice No"), csvCell("Date"), csvCell("Party"), csvCell("Party Address"), csvCell("Project"), csvCell("PO No"),
                 csvCell("Description"), csvCell("Basic Amount"), csvCell("GST %"), csvCell("GST Amount"),
                 csvCell("TDS %"), csvCell("TDS Amount"), csvCell("Retention %"), csvCell("Retention Amount"),
                 csvCell("Net Total"), csvCell("GST Status"), csvCell("GST Filed Date"), csvCell("Items")
@@ -226,6 +268,7 @@ object BackupExportHelper {
                     csvCell(inv.no),
                     csvCell(inv.date),
                     csvCell(inv.party),
+                    csvCell(inv.partyAddress),
                     csvCell(inv.project),
                     csvCell(inv.poNo),
                     csvCell(inv.description),
@@ -244,18 +287,36 @@ object BackupExportHelper {
             }
             appendRow()
 
-            appendRow(csvCell("STOCK INVENTORY"))
-            appendRow(csvCell("Item Name"), csvCell("Unit"), csvCell("Location"), csvCell("Opening Qty"), csvCell("Dispatched Qty"), csvCell("Available Qty"))
+            appendRow(csvCell("STOCK INVENTORY (MAIN VS OTHER SITES)"))
+            appendRow(csvCell("Item Name"), csvCell("Unit"), csvCell("Main Location"), csvCell("Opening Qty"), csvCell("In Main"), csvCell("Other Sites Breakdown"))
             data.stockItems.forEach { item ->
-                val disp = dispatchedMap[item.id] ?: 0.0
+                val locs = data.stockLocationsForItem(item)
+                val inMain = locs.find { it.isMain }?.qty ?: 0.0
+                val others = locs.filterNot { it.isMain }.joinToString(" | ") { "${it.location}: ${Formatters.qty(it.qty)}" }
                 appendRow(
                     csvCell(item.name),
                     csvCell(item.unit),
                     csvCell(item.mainLoc),
                     csvNum(item.qty),
-                    csvNum(disp),
-                    csvNum(item.qty - disp)
+                    csvNum(inMain),
+                    csvCell(others)
                 )
+            }
+            appendRow()
+
+            appendRow(csvCell("LOCATION-WISE STOCK SUMMARY"))
+            appendRow(csvCell("Location / Site"), csvCell("Type"), csvCell("Item"), csvCell("Qty"), csvCell("Unit"))
+            locationSummaries.forEach { summary ->
+                val typeTag = if (summary.isMainLocation) "MAIN" else "OTHER SITE"
+                summary.items.forEach { li ->
+                    appendRow(
+                        csvCell(summary.location),
+                        csvCell(typeTag),
+                        csvCell(li.itemName),
+                        csvNum(li.qty),
+                        csvCell(li.unit)
+                    )
+                }
             }
             appendRow()
 
@@ -314,7 +375,7 @@ object BackupExportHelper {
 
         val metricsMap = data.staffMetricsMap()
         val supSummaries = data.supplierSummaries(metricsMap)
-        val dispatchedMap = data.stockDispatchedMap()
+        val pdfLocationSummaries = data.locationInventorySummaries()
         var totalPayable = 0.0
         var totalReceivable = 0.0
         data.staff.forEach { s ->
@@ -365,6 +426,17 @@ object BackupExportHelper {
         val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#64748B")
             textSize = 7.5f
+        }
+        val autoSalaryBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EEF2FF") }
+        val greenBalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#065F46")
+            textSize = 7.8f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val redBalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#BE123C")
+            textSize = 7.8f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
         fun trimText(text: String, maxChars: Int): String =
@@ -435,14 +507,21 @@ object BackupExportHelper {
 
         startPage()
 
-        // Summary KPI grid (2 rows x 3 cols)
+        // Summary KPI grid (3 rows x 3 cols)
+        val totalExpensePaid = data.payments
+            .filter { !it.type.equals("credit", ignoreCase = true) }
+            .sumOf { it.amount }
+        val netCashAfterExpense = totalBasicIncome - totalExpensePaid
         val kpis = listOf(
             "Income (Basic)" to Formatters.money(totalBasicIncome),
+            "Expense (Paid/Adv)" to "-${Formatters.money(totalExpensePaid)}",
+            "Net (Basic - Exp)" to Formatters.money(netCashAfterExpense),
             "Total Payable" to Formatters.money(totalPayable),
             "Total Receivable" to Formatters.money(totalReceivable),
             "Total GST" to Formatters.money(totalGst),
             "Total TDS" to Formatters.money(totalTds),
-            "Total Retention" to Formatters.money(totalRet)
+            "Total Retention" to Formatters.money(totalRet),
+            "Staff / Suppliers" to "${data.staff.size} / ${data.suppliers.size}"
         )
         val boxW = (contentWidth - 16f) / 3f
         kpis.chunked(3).forEach { row ->
@@ -510,9 +589,9 @@ object BackupExportHelper {
         // Payments
         if (data.payments.isNotEmpty()) {
             drawSectionTitle("Payments Ledger (${data.payments.size})")
-            val pc = listOf(64f, 44f, 92f, 102f, 74f, 155f)
+            val pc = listOf(60f, 26f, 56f, 78f, 92f, 68f, 151f)
             drawTableRow(
-                listOf("Date" to pc[0], "Type" to pc[1], "Manager" to pc[2], "Recipient" to pc[3], "Amount" to pc[4], "Note" to pc[5]),
+                listOf("Date" to pc[0], "Typ" to pc[1], "Mode" to pc[2], "Manager" to pc[3], "Recipient" to pc[4], "Amount" to pc[5], "Note" to pc[6]),
                 headerCellPaint,
                 shade = true
             )
@@ -522,14 +601,76 @@ object BackupExportHelper {
                     listOf(
                         p.date to pc[0],
                         typeTag to pc[1],
-                        p.managerName.ifBlank { "-" } to pc[2],
-                        p.staffName to pc[3],
-                        Formatters.money(p.amount) to pc[4],
-                        p.note to pc[5]
+                        p.payMode.ifBlank { "Cash" } to pc[2],
+                        p.managerName.ifBlank { "-" } to pc[3],
+                        p.staffName to pc[4],
+                        Formatters.money(p.amount) to pc[5],
+                        p.note to pc[6]
                     ),
                     bodyPaint,
                     shade = i % 2 == 1
                 )
+            }
+        }
+
+        // Staff Running Ledger (Auto Monthly Salary + Debit/Credit)
+        val staffWithLedger = data.staff.map { it to data.staffLedgerRows(it) }.filter { it.second.isNotEmpty() }
+        if (staffWithLedger.isNotEmpty()) {
+            drawSectionTitle("Staff Running Ledger (Auto Monthly Salary)")
+            val lc = listOf(62f, 54f, 201f, 68f, 68f, 78f)
+            staffWithLedger.forEach { (s, rows) ->
+                ensureSpace(34f)
+                canvas!!.drawText("${s.name} (${data.ownerName(s.ownerId)})", margin, y + 6f, headerCellPaint)
+                y += 14f
+                drawTableRow(
+                    listOf("Date" to lc[0], "Pay Mode" to lc[1], "Particular" to lc[2], "Debit" to lc[3], "Credit" to lc[4], "Balance" to lc[5]),
+                    headerCellPaint,
+                    shade = true,
+                    rowHeight = 13f
+                )
+                rows.forEachIndexed { i, r ->
+                    ensureSpace(15f)
+                    if (r.isAutoSalary) {
+                        canvas!!.drawRect(margin, y - 9f, margin + contentWidth, y + 4f, autoSalaryBg)
+                    } else if (i % 2 == 1) {
+                        canvas!!.drawRect(margin, y - 9f, margin + contentWidth, y + 4f, rowStripe)
+                    }
+                    val drTxt = if (r.debit > 0.004) Formatters.money(r.debit) else "-"
+                    val crTxt = if (r.credit > 0.004) Formatters.money(r.credit) else "-"
+                    val balPaint = when {
+                        r.balance > 0.004 -> greenBalPaint
+                        r.balance < -0.004 -> redBalPaint
+                        else -> bodyPaint
+                    }
+                    var x = margin + 4f
+                    val cells = listOf(r.date to lc[0], r.payMode to lc[1], r.particular to lc[2], drTxt to lc[3], crTxt to lc[4])
+                    cells.forEach { (text, width) ->
+                        val maxChars = (width / 4.3f).toInt().coerceAtLeast(4)
+                        canvas!!.drawText(trimText(text, maxChars), x, y, bodyPaint)
+                        x += width
+                    }
+                    canvas!!.drawText(trimText(Formatters.money(r.balance), 18), x, y, balPaint)
+                    y += 13f
+                }
+                val tDr = rows.sumOf { it.debit }
+                val tCr = rows.sumOf { it.credit }
+                val tBal = rows.last().balance
+                val tBalPaint = when {
+                    tBal > 0.004 -> greenBalPaint
+                    tBal < -0.004 -> redBalPaint
+                    else -> headerCellPaint
+                }
+                ensureSpace(16f)
+                canvas!!.drawRect(margin, y - 9f, margin + contentWidth, y + 5f, cardBg)
+                var tx = margin + 4f + lc[0] + lc[1]
+                canvas!!.drawText("TOTAL", tx, y, headerCellPaint)
+                tx += lc[2]
+                canvas!!.drawText(trimText(Formatters.money(tDr), 15), tx, y, headerCellPaint)
+                tx += lc[3]
+                canvas!!.drawText(trimText(Formatters.money(tCr), 15), tx, y, headerCellPaint)
+                tx += lc[4]
+                canvas!!.drawText(trimText(Formatters.money(tBal), 18), tx, y, tBalPaint)
+                y += 18f
             }
         }
 
@@ -561,28 +702,31 @@ object BackupExportHelper {
             }
         }
 
-        // Stock Inventory
-        if (data.stockItems.isNotEmpty()) {
-            drawSectionTitle("Stock Inventory (${data.stockItems.size})")
-            val stc = listOf(165f, 120f, 82f, 82f, 82f)
+        // Stock Inventory (Location-Wise: Main & Other Sites)
+        if (pdfLocationSummaries.isNotEmpty()) {
+            drawSectionTitle("Location-Wise Stock Summary (Main & Other Sites)")
+            val stc = listOf(145f, 65f, 185f, 70f, 66f)
             drawTableRow(
-                listOf("Item" to stc[0], "Location" to stc[1], "Opening" to stc[2], "Dispatched" to stc[3], "Available" to stc[4]),
+                listOf("Location / Site" to stc[0], "Type" to stc[1], "Item" to stc[2], "Qty" to stc[3], "Unit" to stc[4]),
                 headerCellPaint,
                 shade = true
             )
-            data.stockItems.forEachIndexed { i, item ->
-                val disp = dispatchedMap[item.id] ?: 0.0
-                drawTableRow(
-                    listOf(
-                        item.name to stc[0],
-                        item.mainLoc to stc[1],
-                        "${Formatters.qty(item.qty)} ${item.unit}" to stc[2],
-                        "${Formatters.qty(disp)} ${item.unit}" to stc[3],
-                        "${Formatters.qty(item.qty - disp)} ${item.unit}" to stc[4]
-                    ),
-                    bodyPaint,
-                    shade = i % 2 == 1
-                )
+            var rowIdx = 0
+            pdfLocationSummaries.forEach { summary ->
+                val tag = if (summary.isMainLocation) "MAIN" else "SITE"
+                summary.items.forEach { li ->
+                    drawTableRow(
+                        listOf(
+                            summary.location to stc[0],
+                            tag to stc[1],
+                            li.itemName to stc[2],
+                            Formatters.qty(li.qty) to stc[3],
+                            li.unit to stc[4]
+                        ),
+                        bodyPaint,
+                        shade = rowIdx++ % 2 == 1
+                    )
+                }
             }
         }
 
@@ -609,6 +753,10 @@ object BackupExportHelper {
     fun buildEmailBody(data: BusinessUiData, formatLabel: String): String {
         val today = Formatters.todayIso()
         val basicIncome = data.invoices.sumOf { it.subtotal }
+        val totalExpensePaid = data.payments
+            .filter { !it.type.equals("credit", ignoreCase = true) }
+            .sumOf { it.amount }
+        val netCash = basicIncome - totalExpensePaid
         return buildString {
             appendLine("Daily Business Backup ($formatLabel)")
             appendLine("Company: ${data.profile.companyName}")
@@ -620,6 +768,8 @@ object BackupExportHelper {
             appendLine("Suppliers: ${data.suppliers.size}")
             appendLine("Payments: ${data.payments.size}")
             appendLine("Invoices: ${data.invoices.size} (Basic Income: ${Formatters.money(basicIncome)})")
+            appendLine("Expense (Paid/Adv): -${Formatters.money(totalExpensePaid)}")
+            appendLine("Net Balance (Basic - Expense): ${Formatters.money(netCash)}")
             appendLine("Stock Items: ${data.stockItems.size}")
             appendLine("---------------------------")
             append("Attached: $formatLabel backup file generated by ${data.profile.companyName}.")

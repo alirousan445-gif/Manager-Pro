@@ -286,7 +286,10 @@ fun StaffScreen(
                     isSupplier = data.isSupplierStaff(s.ownerId),
                     onClick = { selectedProfileStaff = s },
                     onPrint = {
-                        PrintHelper.printLabourStatement(context, data.profile, s, m, data.payments, data.ownerName(s.ownerId))
+                        PrintHelper.printLabourStatement(
+                            context, data.profile, s, m, data.payments, data.ownerName(s.ownerId),
+                            ledgerRows = data.staffLedgerRows(s)
+                        )
                     },
                     onEdit = { pendingEdit = s },
                     onDelete = { pendingDelete = s }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -95,9 +97,12 @@ fun StaffProfileDialog(
     val context = LocalContext.current
     val isSupplier = data.isSupplierStaff(staff.ownerId)
     val groupName = data.ownerName(staff.ownerId)
-    val staffPayments = remember(data.payments, staff.id) {
-        data.payments.filter { it.staffId == staff.id }
+    val ledgerRows = remember(data.staff, data.suppliers, data.payments, data.attendance, staff.id) {
+        data.staffLedgerRows(staff)
     }
+    val totalLedgerDebit = remember(ledgerRows) { ledgerRows.sumOf { it.debit } }
+    val totalLedgerCredit = remember(ledgerRows) { ledgerRows.sumOf { it.credit } }
+    val closingBalance = if (ledgerRows.isNotEmpty()) ledgerRows.last().balance else metrics.due
     val recentAttendance = remember(data.attendance, staff.id) {
         data.attendance.entries
             .mapNotNull { (k, st) ->
@@ -208,13 +213,23 @@ fun StaffProfileDialog(
                     }
 
                     // Financial summary (Credit / Debit / Balance)
+                    val balanceColor = when {
+                        closingBalance > 0.004 -> EmeraldOnContainer
+                        closingBalance < -0.004 -> RoseOnContainer
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val balanceLabel = when {
+                        closingBalance > 0.004 -> "Balance (Due)"
+                        closingBalance < -0.004 -> "Balance (Over)"
+                        else -> "Balance"
+                    }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SummaryMetricBox("Credit", Formatters.money(metrics.earned + metrics.credit), IndigoPrimary, Modifier.weight(1f))
-                        SummaryMetricBox("Debit", Formatters.money(metrics.paid), EmeraldOnContainer, Modifier.weight(1f))
+                        SummaryMetricBox("Credit", Formatters.money(totalLedgerCredit), IndigoPrimary, Modifier.weight(1f))
+                        SummaryMetricBox("Debit", Formatters.money(totalLedgerDebit), MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
                         SummaryMetricBox(
-                            label = if (metrics.due >= 0) "Due" else "Advance",
-                            value = Formatters.money(kotlin.math.abs(metrics.due)),
-                            valueColor = if (metrics.due > 0.004) RoseOnContainer else EmeraldOnContainer,
+                            label = balanceLabel,
+                            value = Formatters.money(closingBalance),
+                            valueColor = balanceColor,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -282,63 +297,185 @@ fun StaffProfileDialog(
                         }
                     }
 
-                    // Debit / Credit ledger history
-                    Text("Debit / Credit Ledger (${staffPayments.size})", style = MaterialTheme.typography.titleSmall)
-                    if (staffPayments.isEmpty()) {
+                    // Standardized 6-column Ledger Statement (Date | Pay Mode | Particular | Debit | Credit | Balance)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            "No debit/credit entries recorded for ${staff.name} yet.",
+                            "Ledger Statement (${ledgerRows.size} rows)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            "Auto month-end salary credited with month name • Green = Less paid (Due) • Red (-) = Overpaid",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (ledgerRows.isEmpty()) {
+                        Text(
+                            "No attendance or debit/credit entries recorded for ${staff.name} yet.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        staffPayments.forEachIndexed { idx, p ->
-                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            val isCr = p.type.equals("credit", ignoreCase = true)
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        StatusPill(
-                                            text = if (isCr) "CREDIT" else "DEBIT",
-                                            backgroundColor = if (isCr) IndigoContainer else RoseContainer,
-                                            contentColor = if (isCr) IndigoOnContainer else RoseOnContainer
+                                // Table Header
+                                Row(
+                                    modifier = Modifier
+                                        .background(IndigoDeep.copy(alpha = 0.09f))
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Date", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.width(82.dp))
+                                    Text("Pay Mode", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.width(72.dp))
+                                    Text("Particular", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold), modifier = Modifier.width(172.dp))
+                                    Text("Debit", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.End, modifier = Modifier.width(82.dp))
+                                    Text("Credit", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.End, modifier = Modifier.width(82.dp))
+                                    Text("Balance", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.End, modifier = Modifier.width(92.dp))
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                                ledgerRows.forEachIndexed { idx, row ->
+                                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                    val rowBg = when {
+                                        row.isAutoSalary -> IndigoContainer.copy(alpha = 0.45f)
+                                        idx % 2 == 1 -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                                        else -> Color.Transparent
+                                    }
+                                    val rowBalColor = when {
+                                        row.balance > 0.004 -> EmeraldOnContainer
+                                        row.balance < -0.004 -> RoseOnContainer
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .background(rowBg)
+                                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            row.date,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = if (row.isAutoSalary) FontWeight.Bold else FontWeight.Normal
+                                            ),
+                                            modifier = Modifier.width(82.dp),
+                                            maxLines = 1
                                         )
-                                        Text(p.date, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
-                                    }
-                                    if (p.managerName.isNotBlank()) {
-                                        Text("By: ${p.managerName}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    if (p.note.isNotBlank()) {
-                                        Text(p.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Box(modifier = Modifier.width(72.dp)) {
+                                            StatusPill(
+                                                text = row.payMode,
+                                                backgroundColor = if (row.isAutoSalary) IndigoContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                                contentColor = if (row.isAutoSalary) IndigoOnContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Column(modifier = Modifier.width(172.dp).padding(end = 6.dp)) {
+                                            Text(
+                                                row.particular,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (row.isAutoSalary) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (row.isAutoSalary) IndigoDeep else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            row.paymentRecord?.let { p ->
+                                                val entryMsg = MessageHelper.buildPaymentReceiptMessage(
+                                                    companyName = data.profile.companyName,
+                                                    managerName = p.managerName.ifBlank { "Manager" },
+                                                    staffName = staff.name,
+                                                    amount = p.amount,
+                                                    type = p.type,
+                                                    date = p.date,
+                                                    note = p.note,
+                                                    balance = closingBalance
+                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(onClick = { MessageHelper.sendWhatsApp(context, staff.phone, entryMsg) }) {
+                                                        Icon(Icons.Default.Chat, contentDescription = "WhatsApp receipt", tint = EmeraldSuccess, modifier = Modifier.size(16.dp))
+                                                    }
+                                                    IconButton(onClick = { MessageHelper.sendSms(context, staff.phone, entryMsg) }) {
+                                                        Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "SMS receipt", tint = TealAccent, modifier = Modifier.size(16.dp))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            if (row.debit > 0.004) Formatters.money(row.debit) else "-",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                            color = if (row.debit > 0.004) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.width(82.dp),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            if (row.credit > 0.004) Formatters.money(row.credit) else "-",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = if (row.isAutoSalary) FontWeight.Bold else FontWeight.Normal
+                                            ),
+                                            color = if (row.credit > 0.004) IndigoPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.width(82.dp),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            Formatters.money(row.balance),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = rowBalColor,
+                                            textAlign = TextAlign.End,
+                                            modifier = Modifier.width(92.dp),
+                                            maxLines = 1
+                                        )
                                     }
                                 }
-                                Column(horizontalAlignment = Alignment.End) {
+
+                                // Totals Footer Row
+                                HorizontalDivider(thickness = 1.2.dp, color = MaterialTheme.colorScheme.outline)
+                                Row(
+                                    modifier = Modifier
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Text(
-                                        "${if (isCr) "+" else "-"}${Formatters.money(p.amount)}",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold),
-                                        color = if (isCr) IndigoPrimary else EmeraldOnContainer
+                                        "TOTAL",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(326.dp).padding(end = 6.dp)
                                     )
-                                    val entryMsg = MessageHelper.buildPaymentReceiptMessage(
-                                        companyName = data.profile.companyName,
-                                        managerName = p.managerName.ifBlank { "Manager" },
-                                        staffName = staff.name,
-                                        amount = p.amount,
-                                        type = p.type,
-                                        date = p.date,
-                                        note = p.note,
-                                        balance = metrics.due
+                                    Text(
+                                        Formatters.money(totalLedgerDebit),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.ExtraBold),
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(82.dp),
+                                        maxLines = 1
                                     )
-                                    Row {
-                                        IconButton(onClick = { MessageHelper.sendWhatsApp(context, staff.phone, entryMsg) }) {
-                                            Icon(Icons.Default.Chat, contentDescription = "WhatsApp receipt", tint = EmeraldSuccess, modifier = Modifier.size(17.dp))
-                                        }
-                                        IconButton(onClick = { MessageHelper.sendSms(context, staff.phone, entryMsg) }) {
-                                            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = "SMS receipt", tint = TealAccent, modifier = Modifier.size(17.dp))
-                                        }
-                                    }
+                                    Text(
+                                        Formatters.money(totalLedgerCredit),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.ExtraBold),
+                                        color = IndigoPrimary,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(82.dp),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        Formatters.money(closingBalance),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.ExtraBold),
+                                        color = balanceColor,
+                                        textAlign = TextAlign.End,
+                                        modifier = Modifier.width(92.dp),
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
@@ -387,7 +524,15 @@ fun StaffProfileDialog(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            PrintHelper.printLabourStatement(context, data.profile, staff, metrics, data.payments, groupName)
+                            PrintHelper.printLabourStatement(
+                                context = context,
+                                company = data.profile,
+                                staff = staff,
+                                metrics = metrics,
+                                payments = data.payments,
+                                groupName = groupName,
+                                ledgerRows = ledgerRows
+                            )
                         },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
@@ -511,7 +656,16 @@ fun SupplierProfileDialog(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SummaryMetricBox("Earned", Formatters.money(totalEarned), IndigoPrimary, Modifier.weight(1f))
                         SummaryMetricBox("Paid", Formatters.money(totalPaid), EmeraldOnContainer, Modifier.weight(1f))
-                        SummaryMetricBox("Balance", Formatters.money(totalDue), if (totalDue > 0) RoseOnContainer else EmeraldOnContainer, Modifier.weight(1f))
+                        SummaryMetricBox(
+                            label = "Balance",
+                            value = Formatters.money(totalDue),
+                            valueColor = when {
+                                totalDue > 0.004 -> EmeraldOnContainer
+                                totalDue < -0.004 -> RoseOnContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     Text("Assigned Staff (${members.size}) — Tap to open profile", style = MaterialTheme.typography.titleSmall)
                     if (members.isEmpty()) {
@@ -790,6 +944,9 @@ fun InvoicePreviewDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Party: ${invoice.party}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = Color(0xFF0F172A))
+                            if (invoice.partyAddress.isNotBlank()) {
+                                Text("Address: ${invoice.partyAddress}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569))
+                            }
                             Text("Project: ${invoice.project.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF475569))
                             Text("PO No: ${invoice.poNo.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = Color(0xFF0F172A))
                         }

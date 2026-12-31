@@ -357,6 +357,7 @@ class BusinessRepository(
         ownerId: String,
         amount: Double,
         type: String = "debit",
+        payMode: String = "Cash",
         managerName: String = "",
         note: String
     ): Result<String> {
@@ -375,6 +376,7 @@ class BusinessRepository(
                 "ownerId" to ownerId.ifBlank { "own" }.take(128),
                 "amount" to amount,
                 "type" to safeType,
+                "payMode" to payMode.trim().ifBlank { "Cash" }.take(40),
                 "managerName" to managerName.trim().take(120),
                 "note" to note.trim().take(300),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -414,6 +416,7 @@ class BusinessRepository(
         no: String,
         date: String,
         party: String,
+        partyAddress: String = "",
         project: String,
         poNo: String = "",
         description: String = "",
@@ -444,6 +447,7 @@ class BusinessRepository(
                 "no" to no.trim().ifBlank { "INV-1" }.take(60),
                 "date" to date.take(10),
                 "party" to party.trim().take(160),
+                "partyAddress" to partyAddress.trim().take(300),
                 "project" to project.trim().take(160),
                 "poNo" to poNo.trim().take(80),
                 "description" to description.trim().take(500),

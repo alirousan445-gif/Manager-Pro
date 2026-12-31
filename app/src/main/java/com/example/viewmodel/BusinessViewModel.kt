@@ -7,13 +7,17 @@ import com.example.data.BusinessRepository
 import com.example.data.CompanyProfile
 import com.example.data.InvoiceItem
 import com.example.data.InvoiceRecord
+import com.example.data.LocationInventorySummary
+import com.example.data.LocationStockItem
 import com.example.data.PaymentCelebration
 import com.example.data.PaymentRecord
 import com.example.data.ProjectTaxSummary
+import com.example.data.StaffLedgerRow
 import com.example.data.StaffMember
 import com.example.data.StaffMetrics
 import com.example.data.StockDispatch
 import com.example.data.StockItem
+import com.example.data.StockLocationEntry
 import com.example.data.Supplier
 import com.example.data.SupplierSummary
 import com.example.util.BengaliWords
@@ -145,6 +149,180 @@ data class BusinessUiData(
 
     fun stockDispatchedMap(): Map<String, Double> =
         dispatches.groupBy { it.itemId }.mapValues { (_, list) -> list.sumOf { it.qty } }
+
+    fun stockLocationsForItem(item: StockItem): List<StockLocationEntry> {
+        val displayNames = linkedMapOf<String, String>()
+        val qtyMap = linkedMapOf<String, Double>()
+        val mainKey = item.mainLoc.trim().ifBlank { "Main Store" }.lowercase()
+        val mainLabel = item.mainLoc.trim().ifBlank { "Main Store" }
+        displayNames[mainKey] = mainLabel
+        qtyMap[mainKey] = item.qty
+
+        dispatches.asSequence()
+            .filter { it.itemId == item.id }
+            .forEach { d ->
+                val fromLabel = d.fromLoc.trim().ifBlank { mainLabel }
+                val fromKey = fromLabel.lowercase()
+                displayNames.putIfAbsent(fromKey, fromLabel)
+                qtyMap[fromKey] = (qtyMap[fromKey] ?: 0.0) - d.qty
+
+                val toLabel = d.toLoc.trim()
+                if (toLabel.isNotBlank()) {
+                    val toKey = toLabel.lowercase()
+                    displayNames.putIfAbsent(toKey, toLabel)
+                    qtyMap[toKey] = (qtyMap[toKey] ?: 0.0) + d.qty
+                }
+            }
+
+        return qtyMap.entries.map { (key, qty) ->
+            StockLocationEntry(
+                location = displayNames[key] ?: key,
+                qty = qty,
+                isMain = key == mainKey
+            )
+        }.sortedWith(compareByDescending<StockLocationEntry> { it.isMain }.thenBy { it.location.lowercase() })
+    }
+
+    fun allKnownStockLocations(): List<String> {
+        val map = linkedMapOf<String, String>()
+        stockItems.forEach { item ->
+            val label = item.mainLoc.trim().ifBlank { "Main Store" }
+            map.putIfAbsent(label.lowercase(), label)
+        }
+        dispatches.forEach { d ->
+            val from = d.fromLoc.trim()
+            if (from.isNotBlank()) map.putIfAbsent(from.lowercase(), from)
+            val to = d.toLoc.trim()
+            if (to.isNotBlank()) map.putIfAbsent(to.lowercase(), to)
+        }
+        return map.values.sortedBy { it.lowercase() }
+    }
+
+    fun locationInventorySummaries(): List<LocationInventorySummary> {
+        val mainKeys = stockItems.map { it.mainLoc.trim().ifBlank { "Main Store" }.lowercase() }.toSet()
+        val displayNames = linkedMapOf<String, String>()
+        val locItems = linkedMapOf<String, MutableList<LocationStockItem>>()
+
+        stockItems.forEach { item ->
+            stockLocationsForItem(item).forEach { entry ->
+                val key = entry.location.trim().lowercase()
+                displayNames.putIfAbsent(key, entry.location)
+                if (kotlin.math.abs(entry.qty) > 0.0001 || entry.isMain) {
+                    locItems.getOrPut(key) { mutableListOf() }.add(
+                        LocationStockItem(
+                            itemId = item.id,
+                            itemName = item.name,
+                            unit = item.unit,
+                            qty = entry.qty,
+                            isMainForItem = entry.isMain
+                        )
+                    )
+                }
+            }
+        }
+
+        return locItems.entries.map { (key, items) ->
+            LocationInventorySummary(
+                location = displayNames[key] ?: key,
+                isMainLocation = key in mainKeys,
+                items = items.sortedBy { it.itemName.lowercase() }
+            )
+        }.sortedWith(compareByDescending<LocationInventorySummary> { it.isMainLocation }.thenBy { it.location.lowercase() })
+    }
+
+    fun staffLedgerRows(staffMember: StaffMember): List<StaffLedgerRow> {
+        val rate = effectiveRate(staffMember)
+        val monthPresent = mutableMapOf<String, Int>()
+        val monthHalf = mutableMapOf<String, Int>()
+        attendance.forEach { (key, status) ->
+            val staffId = key.substringAfter("_", "")
+            val dateStr = key.substringBefore("_")
+            if (staffId == staffMember.id && dateStr.length >= 7) {
+                val ym = dateStr.take(7)
+                when (status) {
+                    "P" -> monthPresent[ym] = (monthPresent[ym] ?: 0) + 1
+                    "HD" -> monthHalf[ym] = (monthHalf[ym] ?: 0) + 1
+                }
+            }
+        }
+
+        data class RawEntry(
+            val date: String,
+            val sortOrder: Int,
+            val payMode: String,
+            val particular: String,
+            val debit: Double,
+            val credit: Double,
+            val isAutoSalary: Boolean,
+            val payment: PaymentRecord?
+        )
+
+        val entries = mutableListOf<RawEntry>()
+
+        // 1. Automatic month-end salary credit entry for every active month
+        val allMonths = (monthPresent.keys + monthHalf.keys).toSortedSet()
+        allMonths.forEach { ym ->
+            val p = monthPresent[ym] ?: 0
+            val hd = monthHalf[ym] ?: 0
+            val payableDays = p + (hd * 0.5)
+            val salaryAmt = payableDays * rate
+            if (payableDays > 0.0 && salaryAmt > 0.0) {
+                val (year, month) = Formatters.parseYearMonth("$ym-01")
+                val lastDay = Formatters.daysInMonth(year, month)
+                val closeDate = Formatters.dateIso(year, month, lastDay)
+                val monShort = Formatters.monthShortName(month).uppercase(java.util.Locale.US)
+                val desc = "$monShort $year Salary (${Formatters.qty(payableDays)}d × ${Formatters.money(rate)})"
+                entries.add(
+                    RawEntry(
+                        date = closeDate,
+                        sortOrder = 2,
+                        payMode = "Auto",
+                        particular = desc,
+                        debit = 0.0,
+                        credit = salaryAmt,
+                        isAutoSalary = true,
+                        payment = null
+                    )
+                )
+            }
+        }
+
+        // 2. Manual payment (debit) & extra bonus/credit entries
+        payments.filter { it.staffId == staffMember.id }.forEach { p ->
+            val isCr = p.type.equals("credit", ignoreCase = true)
+            val mgr = p.managerName.trim().takeIf { it.isNotBlank() }?.let { " (By $it)" }.orEmpty()
+            val label = p.note.trim().ifBlank { if (isCr) "Credit / Bonus" else "Payment / Advance" } + mgr
+            entries.add(
+                RawEntry(
+                    date = p.date,
+                    sortOrder = 1,
+                    payMode = p.payMode.ifBlank { "Cash" },
+                    particular = label,
+                    debit = if (isCr) 0.0 else p.amount,
+                    credit = if (isCr) p.amount else 0.0,
+                    isAutoSalary = false,
+                    payment = p
+                )
+            )
+        }
+
+        var runningBalance = 0.0
+        return entries
+            .sortedWith(compareBy<RawEntry>({ it.date }, { it.sortOrder }))
+            .map { e ->
+                runningBalance += (e.credit - e.debit)
+                StaffLedgerRow(
+                    date = e.date,
+                    payMode = e.payMode,
+                    particular = e.particular,
+                    debit = e.debit,
+                    credit = e.credit,
+                    balance = runningBalance,
+                    isAutoSalary = e.isAutoSalary,
+                    paymentRecord = e.payment
+                )
+            }
+    }
 }
 
 class BusinessViewModel(
@@ -341,14 +519,16 @@ class BusinessViewModel(
         staff: StaffMember,
         amount: Double,
         type: String = "debit",
+        payMode: String = "Cash",
         managerName: String = "",
         note: String
     ) {
         val isEdit = !existingId.isNullOrBlank()
         val safeType = if (type.equals("credit", ignoreCase = true)) "credit" else "debit"
+        val safeMode = payMode.trim().ifBlank { "Cash" }
         val effectiveManager = managerName.trim().ifBlank { defaultManagerName() }
         viewModelScope.launch {
-            repository.savePayment(existingId, date, staff.id, staff.name, staff.ownerId, amount, safeType, effectiveManager, note)
+            repository.savePayment(existingId, date, staff.id, staff.name, staff.ownerId, amount, safeType, safeMode, effectiveManager, note)
                 .onSuccess {
                     if (isEdit) {
                         _toast.tryEmit("Payment updated!")
@@ -395,6 +575,7 @@ class BusinessViewModel(
         no: String,
         date: String,
         party: String,
+        partyAddress: String = "",
         project: String,
         poNo: String,
         description: String,
@@ -406,7 +587,7 @@ class BusinessViewModel(
         gstFiledDate: String
     ) {
         viewModelScope.launch {
-            repository.saveInvoice(existingId, no, date, party, project, poNo, description, items, gstPct, tdsPct, retPct, gstStatus, gstFiledDate)
+            repository.saveInvoice(existingId, no, date, party, partyAddress, project, poNo, description, items, gstPct, tdsPct, retPct, gstStatus, gstFiledDate)
                 .onSuccess { _toast.tryEmit(if (existingId == null) "Invoice saved!" else "Invoice updated!") }
                 .onFailure { _toast.tryEmit(it.localizedMessage ?: "Failed to save invoice.") }
         }
@@ -451,13 +632,15 @@ class BusinessViewModel(
         date: String,
         item: StockItem,
         qty: Double,
+        fromLoc: String = item.mainLoc,
         toLoc: String,
         project: String,
         note: String
     ) {
+        val safeFrom = fromLoc.trim().ifBlank { item.mainLoc.ifBlank { "Main Store" } }
         viewModelScope.launch {
-            repository.addDispatch(date, item.id, item.name, qty, item.mainLoc, toLoc, project, note)
-                .onSuccess { _toast.tryEmit("Stock dispatched!") }
+            repository.addDispatch(date, item.id, item.name, qty, safeFrom, toLoc, project, note)
+                .onSuccess { _toast.tryEmit("Stock moved: $safeFrom → ${toLoc.trim()}") }
                 .onFailure { _toast.tryEmit(it.localizedMessage ?: "Failed to record dispatch.") }
         }
     }
@@ -560,6 +743,7 @@ class BusinessViewModel(
                     put("date", p.date); put("staffId", p.staffId); put("staffName", p.staffName)
                     put("ownerId", p.ownerId); put("amount", p.amount)
                     put("type", p.type.ifBlank { "debit" })
+                    put("payMode", p.payMode.ifBlank { "Cash" })
                     put("managerName", p.managerName)
                     put("note", p.note)
                 })
@@ -568,7 +752,7 @@ class BusinessViewModel(
         root.put("invoices", JSONArray().apply {
             d.invoices.forEach { inv ->
                 put(JSONObject().apply {
-                    put("no", inv.no); put("date", inv.date); put("party", inv.party); put("project", inv.project)
+                    put("no", inv.no); put("date", inv.date); put("party", inv.party); put("partyAddress", inv.partyAddress); put("project", inv.project)
                     put("poNo", inv.poNo); put("description", inv.description)
                     put("gstPct", inv.gstPct); put("tdsPct", inv.tdsPct); put("retPct", inv.retPct)
                     put("gstStatus", inv.gstStatus); put("gstFiledDate", inv.gstFiledDate)
@@ -667,6 +851,7 @@ class BusinessViewModel(
                             ownerId = o.optString("ownerId", "own").ifBlank { "own" },
                             amount = amount,
                             type = o.optString("type", "debit"),
+                            payMode = o.optString("payMode", "Cash"),
                             managerName = o.optString("managerName", ""),
                             note = o.optString("note")
                         )
@@ -695,6 +880,7 @@ class BusinessViewModel(
                                 no = o.optString("no", "INV-${i + 1}").ifBlank { "INV-${i + 1}" },
                                 date = o.optString("date", Formatters.todayIso()),
                                 party = party,
+                                partyAddress = o.optString("partyAddress"),
                                 project = o.optString("project"),
                                 poNo = o.optString("poNo"),
                                 description = o.optString("description"),
